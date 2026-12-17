@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "license": "CC0-1.0",
+  "basePath": "/assets/stickers/",
+  "stickers": {
+    "running": {
+      "file": "running.json",
+      "label": "يعمل",
+      "search": "pulse dot"
+    },
+    "stopped": {
+      "file": "stopped.json",
+      "label": "متوقف",
+      "search": "pause circle"
+    },
+    "crashed": {
+      "file": "crashed.json",
+      "label": "انهيار",
+      "search": "warning triangle"
+    },
+    "alert": {
+      "file": "alert.json",
+      "label": "تنبيه",
+      "search": "alert bell"
+    },
+    "empty": {
+      "file": "empty.json",
+      "label": "لا توجد مشاريع",
+      "search": "empty box"
+    },
+    "add": {
+      "file": "add.json",
+      "label": "إضافة",
+      "search": "plus"
+    },
+    "clear": {
+      "file": "clear.json",
+      "label": "مسح",
+      "search": "trash"
+    },
+    "search": {
+      "file": "search.json",
+      "label": "بحث",
+      "search": "magnifier"
+    },
+    "restart": {
+      "file": "restart.json",
+      "label": "إعادة",
+      "search": "refresh arrow"
+    },
+    "cpu": {
+      "file": "cpu.json",
+      "label": "المعالج",
+      "search": "cpu chip"
+    },
+    "ram": {
+      "file": "ram.json",
+      "label": "الذاكرة",
+      "search": "memory chip"
+    },
+    "uptime": {
+      "file": "uptime.json",
+      "label": "مدة التشغيل",
+      "search": "clock"
+    }
+  }
+}

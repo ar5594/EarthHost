@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Runtime data (logs, uploaded projects, user config)
+logs/
+uploads/
+config.json
+config.local.json
+*.log
+
+# Build output
+NodeHostPanel.exe
+/*.dll
+!lib/webview2/*.dll
+
+# Local tooling / OS files
+.freebuff/
+.cloud-attachments/
+desktop.ini
+scripts/autostart.cmd
