@@ -10,6 +10,26 @@ dedicated WebView2 desktop window with a tray icon and Windows error toasts.
 ![Platform](https://img.shields.io/badge/Platform-Windows-0078d4)
 ![License](https://img.shields.io/badge/License-MIT-blue)
 
+<p align="center">
+  <img src="public/assets/host-panel-logo.png" alt="شعار EarthHost" width="120">
+</p>
+
+---
+
+## صور الواجهة
+
+![لوحة التحكم - الوضع الداكن](docs/screenshots/dashboard-dark.png)
+
+| الوضع الفاتح | مركز النظام |
+|--------------|-------------|
+| ![الوضع الفاتح](docs/screenshots/dashboard-light.png) | ![مركز النظام](docs/screenshots/system-center.png) |
+
+![نافذة إضافة مشروع](docs/screenshots/add-project.png)
+
+### عرض متحرك (GIF)
+
+![جولة في اللوحة: تبديل المشاريع والإيقاف والتشغيل ومركز النظام والوضع الفاتح](docs/screenshots/demo.gif)
+
 ---
 
 ## المزايا
@@ -108,6 +128,8 @@ earthhost/
 │  ├─ build-exe.ps1
 │  ├─ install-autostart.ps1 / uninstall-autostart.ps1
 │  └─ start-hidden.vbs
+├─ docs/
+│  └─ screenshots/              # صور و GIF للواجهة (README)
 ├─ examples/                    # مشاريع تجريبية: website, worker, unstable
 ├─ LICENSE
 └─ package.json
