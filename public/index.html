@@ -48,6 +48,7 @@
     <symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></symbol>
     <symbol id="i-memory" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 19v-3"/><path d="M10 19v-3"/><path d="M14 19v-3"/><path d="M18 19v-3"/><path d="M8 11V9"/><path d="M16 11V9"/><path d="M12 11V9"/><path d="M2 15h20"/><path d="M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1.1a2 2 0 0 0 0 3.837V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5.1a2 2 0 0 0 0-3.837Z"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+    <symbol id="i-shield-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
   </svg>
 
   <div id="app" class="app" hidden>
@@ -113,14 +114,6 @@
           </button>
         </div>
         <div class="project-list" id="projectList"></div>
-        <div class="sidebar-foot">
-          <span class="server-pill">
-            <span id="serverInfo">127.0.0.1</span>
-          </span>
-          <span class="local-note">
-            <span data-i18n="sidebar.local">محلي</span>
-          </span>
-        </div>
       </aside>
 
       <main class="main">
@@ -291,6 +284,42 @@
   </div>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <button class="syscenter-fab" id="sysCenterBtn" type="button" aria-haspopup="dialog" aria-controls="sysCenterPanel" aria-expanded="false" title="مركز النظام" aria-label="مركز النظام" data-i18n-title="sys.button" data-i18n-aria-label="sys.button">
+    <span class="syscenter-fab-label" data-i18n="sys.button">مركز النظام</span>
+    <svg class="icon syscenter-fab-icon" aria-hidden="true"><use href="#i-shield-check"></use></svg>
+    <span class="syscenter-badge" id="sysCenterBadge" hidden></span>
+  </button>
+
+  <div class="syscenter-backdrop" id="sysCenterBackdrop" hidden></div>
+  <aside class="syscenter-panel" id="sysCenterPanel" role="dialog" aria-modal="true" aria-labelledby="sysCenterTitle" hidden>
+    <header class="syscenter-head">
+      <div class="syscenter-title">
+        <span class="syscenter-title-icon" aria-hidden="true">
+          <svg class="icon"><use href="#i-shield-check"></use></svg>
+        </span>
+        <div>
+          <h2 id="sysCenterTitle" data-i18n="sys.title">مركز النظام</h2>
+          <p class="syscenter-sub" data-i18n="sys.subtitle">الحالة والتحذيرات والتشخيص</p>
+        </div>
+      </div>
+      <div class="syscenter-head-actions">
+        <button class="icon-btn" id="sysRefreshBtn" type="button" title="تحديث" aria-label="تحديث" data-i18n-title="sys.refresh" data-i18n-aria-label="sys.refresh">
+          <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>
+        </button>
+        <button class="icon-btn" id="sysCloseBtn" type="button" title="إغلاق" aria-label="إغلاق" data-i18n-title="actions.close" data-i18n-aria-label="actions.close">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+        </button>
+      </div>
+    </header>
+    <div class="syscenter-body" id="sysCenterBody"></div>
+    <footer class="syscenter-foot">
+      <button class="btn btn-sm" id="sysCopyBtn" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg><span data-i18n="sys.copyReport">نسخ تقرير التشخيص</span>
+      </button>
+      <span class="syscenter-updated" id="sysUpdated"></span>
+    </footer>
+  </aside>
 
   <dialog class="modal" id="projectDialog">
     <form id="projectForm" method="dialog" novalidate>

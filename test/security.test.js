@@ -479,3 +479,86 @@ test('server.allowedHosts allows listed domains and requires a password', async 
     await ctx.close();
   }
 });
+
+test('/api/system returns real runtime data and security warnings without secrets', async () => {
+  const ctx = await createPanel();
+  try {
+    const res = await request(ctx.port, { path: '/api/system' });
+    assert.equal(res.status, 200);
+    const data = res.json;
+    assert.equal(data.ok, true);
+    assert.equal(data.app.name, 'EarthHost');
+    assert.match(data.app.version, /^\d+\.\d+\.\d+/);
+    assert.equal(data.runtime.node, process.version);
+    assert.equal(data.runtime.platform, process.platform);
+    assert.ok(data.system.memory.totalBytes > 0);
+    assert.equal(data.system.cpu.cores, os.cpus().length);
+    assert.equal(data.server.localOnly, true);
+    assert.equal(data.server.passwordRequired, false);
+    assert.equal(data.server.listening, true);
+    const codes = data.warnings.map((warning) => warning.code);
+    assert.ok(codes.includes('NO_PASSWORD'));
+    assert.equal(data.warnings.find((warning) => warning.code === 'NO_PASSWORD').level, 'warning');
+    assert.equal(data.warnings.find((warning) => warning.code === 'RUN_FOLDER_OPEN').level, 'info');
+    assert.ok(Array.isArray(data.events));
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('/api/system requires a session with password and never exposes it', async () => {
+  const ctx = await createPanel({ password: 'secret123' });
+  try {
+    const noAuth = await request(ctx.port, { path: '/api/system' });
+    assert.equal(noAuth.status, 401);
+
+    const login = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/login',
+      body: { password: 'secret123' }
+    });
+    assert.equal(login.status, 200);
+    const cookie = String(login.headers['set-cookie']).split(';')[0];
+    const res = await request(ctx.port, { path: '/api/system', headers: { Cookie: cookie } });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.server.passwordRequired, true);
+    const codes = res.json.warnings.map((warning) => warning.code);
+    assert.ok(!codes.includes('NO_PASSWORD'));
+    assert.ok(codes.includes('EVENTS_LOCAL'));
+    assert.ok(!res.body.includes('secret123'));
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('/api/system reports crashed projects as critical warnings', async () => {
+  const ctx = await createPanel();
+  try {
+    fs.writeFileSync(path.join(ctx.dir, 'app', 'crash.js'), 'process.exit(1);\n');
+    const added = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/projects',
+      body: {
+        id: 'crashy',
+        name: 'Crashy',
+        script: 'crash.js',
+        cwd: path.join(ctx.dir, 'app'),
+        restart: { enabled: false }
+      }
+    });
+    assert.equal(added.status, 201);
+    await request(ctx.port, { method: 'POST', path: '/api/projects/crashy/start', body: {} });
+    await waitFor(async () => {
+      const res = await request(ctx.port, { path: '/api/system' });
+      return res.json.warnings.some((warning) => warning.code === 'PROJECT_CRASHED');
+    });
+    const res = await request(ctx.port, { path: '/api/system' });
+    const crashed = res.json.warnings.find((warning) => warning.code === 'PROJECT_CRASHED');
+    assert.equal(crashed.level, 'critical');
+    assert.equal(crashed.name, 'Crashy');
+    assert.equal(res.json.manager.projects.crashed, 1);
+    assert.ok(res.json.events.some((event) => event.kind === 'crash' && event.time > 0));
+  } finally {
+    await ctx.close();
+  }
+});

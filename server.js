@@ -39,7 +39,7 @@ function openBrowser(url) {
   }
 }
 
-function printBanner(url, configPath, networkWarning) {
+function printBanner(url, configPath, networkWarning, noPassword) {
   console.log('');
   console.log('  ┌──────────────────────────────────────────────┐');
   console.log('  │            EarthHost                         │');
@@ -51,6 +51,12 @@ function printBanner(url, configPath, networkWarning) {
     console.log('');
     console.log('  ⚠ الواجهة مفتوحة على الشبكة عبر HTTP بدون TLS.');
     console.log('    استخدم كلمة مرور قوية، ويفضل reverse proxy مع HTTPS.');
+  }
+  if (noPassword) {
+    console.log('');
+    console.log('  ⚠ اللوحة تعمل بدون كلمة مرور.');
+    console.log('    أي برنامج على هذا الجهاز يستطيع الوصول إلى واجهتها وتشغيل المشاريع.');
+    console.log('    لإضافة كلمة مرور: عيّن server.password في config.json.');
   }
   console.log('');
 }
@@ -186,7 +192,7 @@ try {
   const url = `http://${displayHost}:${actualPort}`;
   const isNetwork = config.server.host !== '127.0.0.1' && config.server.host !== 'localhost';
 
-  printBanner(url, configPath, isNetwork);
+  printBanner(url, configPath, isNetwork, !config.server.password);
   if (args.open) openBrowser(url);
 
   metrics.start();

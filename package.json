@@ -5,6 +5,12 @@
   "type": "module",
   "main": "server.js",
   "license": "MIT",
+  "author": "EarthHost contributors",
+  "homepage": "https://github.com/ar5594/EarthHost#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ar5594/EarthHost.git"
+  },
   "keywords": [
     "nodejs",
     "process-manager",

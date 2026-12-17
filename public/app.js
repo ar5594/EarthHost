@@ -31,7 +31,6 @@ const dom = {
   projectCount: $('projectCount'),
   runningCount: $('runningCount'),
   projectList: $('projectList'),
-  serverInfo: $('serverInfo'),
   emptyState: $('emptyState'),
   projectView: $('projectView'),
   statusPill: $('statusPill'),
@@ -116,7 +115,16 @@ const dom = {
   shutdownStopBtn: $('shutdownStopBtn'),
   shutdownKeepBtn: $('shutdownKeepBtn'),
   shutdownCancelBtn: $('shutdownCancelBtn'),
-  shutdownCancelX: $('shutdownCancelX')
+  shutdownCancelX: $('shutdownCancelX'),
+  sysCenterBtn: $('sysCenterBtn'),
+  sysCenterBadge: $('sysCenterBadge'),
+  sysCenterBackdrop: $('sysCenterBackdrop'),
+  sysCenterPanel: $('sysCenterPanel'),
+  sysCenterBody: $('sysCenterBody'),
+  sysRefreshBtn: $('sysRefreshBtn'),
+  sysCloseBtn: $('sysCloseBtn'),
+  sysCopyBtn: $('sysCopyBtn'),
+  sysUpdated: $('sysUpdated')
 };
 
 const state = {
@@ -145,7 +153,14 @@ const state = {
   logsLoadedFor: null,
   connectionMode: 'connecting',
   connectionKey: 'conn.connecting',
-  offline: null
+  offline: null,
+  system: null,
+  systemUpdatedAt: 0,
+  systemOpen: false,
+  systemError: false,
+  systemRefreshTimer: null,
+  systemInterval: null,
+  systemReturnFocus: null
 };
 
 /* ------------------------------------------------------------------ */
@@ -683,10 +698,6 @@ function applyBootstrap(payload) {
 
   for (const id of [...metricHistory.keys()]) {
     if (!projects.has(id)) metricHistory.delete(id);
-  }
-
-  if (state.server) {
-    dom.serverInfo.textContent = `${state.server.host}:${state.server.port}`;
   }
 
   const availableIds = [...projects.keys()];
@@ -1250,6 +1261,8 @@ function connectWebSocket() {
     if (state.selectedId) {
       ws.send(JSON.stringify({ type: 'subscribe', projectId: state.selectedId }));
     }
+    scheduleSystemRefresh(300);
+    if (state.systemOpen) renderSystemCenter();
   });
 
   ws.addEventListener('message', (event) => {
@@ -1266,6 +1279,7 @@ function connectWebSocket() {
     state.wsConnected = false;
     state.ws = null;
     if (state.shuttingDown) return;
+    if (state.systemOpen) renderSystemCenter();
     setConnection('offline', 'conn.offline');
     state.reconnectAttempts += 1;
     if (state.reconnectAttempts >= 4) {
@@ -1305,6 +1319,7 @@ function handleSocketMessage(message) {
 
   if (message.type === 'project' && message.project) {
     setProjectState(message.project);
+    scheduleSystemRefresh();
     return;
   }
 
@@ -1318,7 +1333,7 @@ function handleSocketMessage(message) {
     state.definitions = new Map((message.config?.projects || []).map((project) => [project.id, project]));
     state.projects = new Map((message.projects || []).map((project) => [project.id, project]));
     state.server = message.config?.server || state.server;
-    if (state.server) dom.serverInfo.textContent = `${state.server.host}:${state.server.port}`;
+    scheduleSystemRefresh();
     if (!state.selectedId || !state.projects.has(state.selectedId)) {
       const next = state.projects.keys().next().value || null;
       state.selectedId = next;
@@ -1345,6 +1360,7 @@ function handleSocketMessage(message) {
     const name = findProjectName(message.projectId);
     const kind = message.kind === 'cleared' ? 'success' : message.kind === 'crash' ? 'error' : 'warn';
     toast(`${name}: ${message.message}`, kind);
+    scheduleSystemRefresh();
     return;
   }
 
@@ -1896,6 +1912,533 @@ function positionStreamPill(instant = false) {
   pill.classList.add('ready');
 }
 
+/* ------------------------------------------------------------------ */
+/* System Center                                                       */
+/* ------------------------------------------------------------------ */
+
+const SYS_LEVEL_ICONS = { info: 'i-info', warning: 'i-alert', critical: 'i-x-circle' };
+
+function formatBytesCompact(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 MB';
+  return formatMemory(bytes / (1024 * 1024));
+}
+
+function formatDateTime(timestamp) {
+  if (!timestamp) return '—';
+  const date = new Date(timestamp);
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+function systemWarnings(system) {
+  return Array.isArray(system?.warnings) ? system.warnings : [];
+}
+
+function systemAlertCount(system) {
+  return systemWarnings(system).filter((warning) => warning.level === 'warning' || warning.level === 'critical').length;
+}
+
+function updateSystemBadge() {
+  if (!dom.sysCenterBadge) return;
+  const count = systemAlertCount(state.system);
+  dom.sysCenterBadge.hidden = count === 0;
+  dom.sysCenterBadge.textContent = count > 9 ? '9+' : String(count);
+}
+
+function scheduleSystemRefresh(delay = 1200) {
+  if (state.systemRefreshTimer || state.shuttingDown) return;
+  state.systemRefreshTimer = setTimeout(() => {
+    state.systemRefreshTimer = null;
+    loadSystemInfo({ silent: true });
+  }, delay);
+}
+
+async function loadSystemInfo(options = {}) {
+  const silent = Boolean(options.silent);
+  if (!silent && dom.sysRefreshBtn) dom.sysRefreshBtn.disabled = true;
+  try {
+    const data = await api('/api/system');
+    state.system = data;
+    state.systemUpdatedAt = data.generatedAt || Date.now();
+    state.systemError = false;
+  } catch (error) {
+    if (error.loginRequired) return;
+    state.systemError = true;
+    if (!silent) toast(t('sys.loadError'), 'error');
+  } finally {
+    if (dom.sysRefreshBtn) dom.sysRefreshBtn.disabled = false;
+    updateSystemBadge();
+    if (state.systemOpen) renderSystemCenter();
+  }
+}
+
+function sysSection(titleKey, iconId) {
+  const section = element('section', 'sys-section');
+  const head = element('h3', 'sys-section-title');
+  const icon = element('span', 'sys-section-icon');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.innerHTML = `<svg class="icon"><use href="#${iconId}"></use></svg>`;
+  head.append(icon, element('span', '', t(titleKey)));
+  const body = element('div', 'sys-list');
+  section.append(head, body);
+  return { section, body };
+}
+
+function sysRow(label, value, options = {}) {
+  const row = element('div', 'sys-row');
+  const labelNode = element('span', 'sys-row-label', label);
+  const classes = ['sys-row-value'];
+  if (options.mono) classes.push('sys-mono');
+  if (options.tone) classes.push(`tone-${options.tone}`);
+  const valueNode = element('span', classes.join(' '), value);
+  row.append(labelNode, valueNode);
+  return row;
+}
+
+function sysMeter(percent) {
+  const meter = element('div', 'sys-meter');
+  const fill = element('span', 'sys-meter-fill');
+  const value = Math.max(0, Math.min(100, Number(percent) || 0));
+  fill.style.width = `${value}%`;
+  if (value >= 85) fill.classList.add('is-high');
+  meter.append(fill);
+  return meter;
+}
+
+function sysStatCard(label, value, percent, extra) {
+  const card = element('div', 'sys-stat');
+  const head = element('div', 'sys-stat-head');
+  head.append(element('span', 'sys-stat-label', label), element('span', 'sys-stat-value', value));
+  card.append(head);
+  if (Number.isFinite(percent)) card.append(sysMeter(percent));
+  if (extra) card.append(element('span', 'sys-stat-extra', extra));
+  return card;
+}
+
+function sysStatusRow(label, active, activeKey, inactiveKey) {
+  const row = element('div', 'sys-row');
+  const labelNode = element('span', 'sys-row-label', label);
+  const valueNode = element('span', `sys-row-value sys-service ${active ? 'is-on' : 'is-off'}`);
+  const dot = element('span', 'sys-dot');
+  dot.setAttribute('aria-hidden', 'true');
+  valueNode.append(dot, element('span', '', t(active ? activeKey : inactiveKey)));
+  row.append(labelNode, valueNode);
+  return row;
+}
+
+function sysAlertCard(warning) {
+  const level = ['info', 'warning', 'critical'].includes(warning.level) ? warning.level : 'info';
+  const params = { name: warning.name || '', host: warning.host || '', count: warning.count ?? '' };
+  const card = element('div', `sys-alert sys-alert-${level}`);
+  const icon = element('span', 'sys-alert-icon');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.innerHTML = `<svg class="icon"><use href="#${SYS_LEVEL_ICONS[level]}"></use></svg>`;
+  const content = element('div', 'sys-alert-content');
+  const head = element('div', 'sys-alert-head');
+  head.append(
+    element('span', 'sys-alert-title', t(`sys.warn.${warning.code}`, params)),
+    element('span', `sys-chip sys-chip-${level}`, t(`sys.level.${level}`))
+  );
+  content.append(head, element('p', 'sys-alert-desc', t(`sys.warn.${warning.code}.desc`, params)));
+  card.append(icon, content);
+  return card;
+}
+
+function sysEventRow(event) {
+  const card = element('div', 'sys-event');
+  const head = element('div', 'sys-event-head');
+  const kindKey = `sys.diag.kind.${event.kind}`;
+  const kindText = t(kindKey);
+  const level = event.kind === 'crash' ? 'critical' : 'warning';
+  head.append(
+    element('span', `sys-chip sys-chip-${level}`, kindText === kindKey ? event.kind : kindText),
+    element('span', 'sys-event-title', event.title || event.projectId || 'EarthHost'),
+    element('span', 'sys-event-time sys-mono', event.time ? formatDateTime(event.time) : '')
+  );
+  card.append(head);
+  if (event.message) card.append(element('p', 'sys-event-message', event.message));
+  return card;
+}
+
+function sysLink(href, label) {
+  const link = element('a', 'btn btn-sm sys-link', label);
+  link.href = href;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return link;
+}
+
+function renderSystemCenter() {
+  if (!dom.sysCenterBody) return;
+  const body = dom.sysCenterBody;
+  const scrollTop = body.scrollTop;
+  body.replaceChildren();
+  const system = state.system;
+
+  if (!system) {
+    body.append(element('div', 'sys-placeholder', state.systemError ? t('sys.loadError') : t('sys.loading')));
+    dom.sysUpdated.textContent = '';
+    return;
+  }
+
+  const app = system.app || {};
+  const runtime = system.runtime || {};
+  const server = system.server || {};
+  const sys = system.system || {};
+  const manager = system.manager || {};
+  const warnings = systemWarnings(system);
+  const alertCount = systemAlertCount(system);
+
+  const security = sysSection('sys.sec.security', 'i-shield-check');
+  for (const warning of warnings) security.body.append(sysAlertCard(warning));
+  security.body.append(
+    sysRow(
+      t('sys.fact.password'),
+      t(server.passwordRequired ? 'sys.fact.passwordOn' : 'sys.fact.passwordOff'),
+      { tone: server.passwordRequired ? 'ok' : 'warn' }
+    ),
+    sysRow(
+      t('sys.fact.listen'),
+      t(server.localOnly ? 'sys.fact.listenLocal' : 'sys.fact.listenNetwork', {
+        host: server.host,
+        port: server.port
+      }),
+      { mono: true, tone: server.localOnly ? 'ok' : 'warn' }
+    ),
+    sysRow(
+      t('sys.fact.allowedHosts'),
+      server.allowedHosts && server.allowedHosts.length
+        ? server.allowedHosts.join(', ')
+        : t('sys.fact.allowedHostsNone'),
+      { mono: Boolean(server.allowedHosts && server.allowedHosts.length) }
+    ),
+    sysRow(
+      t('sys.fact.apiAccess'),
+      server.passwordRequired ? t('sys.fact.apiLocked') : t('sys.fact.apiOpen'),
+      { tone: server.passwordRequired ? 'ok' : 'warn' }
+    ),
+    sysRow(t('sys.fact.runFolder'), t('sys.fact.runFolderOpen'), { tone: 'warn' }),
+    sysRow(t('sys.fact.events'), t('sys.fact.eventsValue'))
+  );
+  body.append(security.section);
+
+  const info = sysSection('sys.sec.app', 'i-info');
+  info.body.append(
+    sysRow(t('sys.app.name'), `${app.name || 'EarthHost'}${app.version ? ` ${app.version}` : ''}`),
+    sysRow(t('sys.app.version'), app.version || '—', { mono: true }),
+    sysRow(t('sys.app.node'), runtime.node || '—', { mono: true }),
+    sysRow(
+      t('sys.app.os'),
+      `${runtime.platform || '—'} ${runtime.osRelease || ''}${runtime.arch ? ` (${runtime.arch})` : ''}`.trim(),
+      { mono: true }
+    ),
+    sysRow(t('sys.app.server'), server.listening ? t('sys.app.serverRunning') : t('sys.app.serverStopped'), {
+      tone: server.listening ? 'ok' : 'danger'
+    }),
+    sysRow(t('sys.app.uptime'), formatDuration((runtime.uptimeSeconds || 0) * 1000), { mono: true }),
+    sysRow(t('sys.app.pid'), String(runtime.pid ?? '—'), { mono: true }),
+    sysRow(
+      t('sys.app.environment'),
+      t('sys.app.envValue', {
+        arch: runtime.arch || '—',
+        platform: runtime.platform || '—',
+        release: runtime.osRelease || ''
+      })
+    ),
+    sysRow(t('sys.app.license'), app.license || '—')
+  );
+  body.append(info.section);
+
+  const status = sysSection('sys.sec.status', 'i-cpu');
+  const cpu = sys.cpu || {};
+  const memory = sys.memory || {};
+  const processInfo = sys.process || {};
+  const projects = manager.projects || { total: 0, running: 0, stopped: 0, crashed: 0 };
+  const cpuUsage = Number.isFinite(cpu.usagePercent) ? cpu.usagePercent : null;
+  status.body.append(
+    sysStatCard(
+      t('sys.status.cpu'),
+      cpuUsage === null ? '—' : t('sys.status.cpuValue', { usage: cpuUsage, cores: cpu.cores || 0 }),
+      cpuUsage
+    ),
+    sysStatCard(
+      t('sys.status.memory'),
+      t('sys.status.memoryValue', {
+        used: formatBytesCompact(memory.usedBytes),
+        total: formatBytesCompact(memory.totalBytes),
+        percent: memory.percent || 0
+      }),
+      memory.percent
+    ),
+    sysStatCard(
+      t('sys.status.panelMemory'),
+      formatBytesCompact(processInfo.rssBytes),
+      null,
+      `${t('sys.status.heap')}: ${formatBytesCompact(processInfo.heapUsedBytes)}`
+    ),
+    sysRow(
+      t('sys.status.projects'),
+      t('sys.status.projectsValue', {
+        running: projects.running || 0,
+        total: projects.total || 0,
+        stopped: projects.stopped || 0
+      }),
+      { tone: projects.crashed ? 'danger' : 'ok' }
+    ),
+    sysStatusRow(
+      t('sys.status.websocket'),
+      Boolean(state.wsConnected),
+      'sys.status.wsConnected',
+      'sys.status.wsDisconnected'
+    ),
+    sysStatusRow(t('sys.status.svc.http'), Boolean(server.listening), 'sys.status.active', 'sys.status.inactive'),
+    sysStatusRow(t('sys.status.svc.manager'), !manager.shuttingDown, 'sys.status.active', 'sys.status.inactive'),
+    sysStatusRow(
+      t('sys.status.svc.websocket'),
+      Boolean(state.wsConnected),
+      'sys.status.active',
+      'sys.status.inactive'
+    ),
+    sysRow(
+      t('sys.status.issues'),
+      alertCount > 0 ? t('sys.status.issuesCount', { count: alertCount }) : t('sys.status.noIssues'),
+      { tone: alertCount > 0 ? 'warn' : 'ok' }
+    )
+  );
+  body.append(status.section);
+
+  const diag = sysSection('sys.sec.diagnostics', 'i-clock');
+  diag.body.append(element('h4', 'sys-subtitle', t('sys.diag.events')));
+  const events = Array.isArray(system.events) ? system.events.slice().reverse() : [];
+  if (events.length === 0) {
+    diag.body.append(element('p', 'sys-empty', t('sys.diag.noEvents')));
+  } else {
+    const list = element('div', 'sys-events');
+    for (const event of events.slice(0, 12)) list.append(sysEventRow(event));
+    diag.body.append(list);
+  }
+  diag.body.append(element('h4', 'sys-subtitle', t('sys.diag.projectErrors')));
+  const problems = [...state.projects.values()].filter(
+    (project) => project.status === 'crashed' || (project.alert && project.alert.active)
+  );
+  if (problems.length === 0) {
+    diag.body.append(element('p', 'sys-empty', t('sys.diag.noProjectErrors')));
+  } else {
+    for (const project of problems) {
+      const card = element('div', 'sys-event');
+      const head = element('div', 'sys-event-head');
+      head.append(
+        element(
+          'span',
+          `sys-chip sys-chip-${project.status === 'crashed' ? 'critical' : 'warning'}`,
+          statusLabel(project.status)
+        ),
+        element('span', 'sys-event-title', project.name || project.id)
+      );
+      card.append(head);
+      const message = project.lastError || (project.alert && project.alert.message) || '';
+      if (message) card.append(element('p', 'sys-event-message', String(message)));
+      diag.body.append(card);
+    }
+  }
+  body.append(diag.section);
+
+  const about = sysSection('sys.sec.about', 'i-shield-check');
+  about.body.append(
+    element('p', 'sys-about-desc', t('sys.about.desc')),
+    sysRow(t('sys.app.version'), app.version || '—', { mono: true }),
+    sysRow(t('sys.about.developer'), app.author || 'EarthHost contributors')
+  );
+  if (app.repository || app.readme) {
+    const links = element('div', 'sys-links');
+    if (app.repository) links.append(sysLink(app.repository, t('sys.about.github')));
+    if (app.readme) links.append(sysLink(app.readme, t('sys.about.readme')));
+    about.body.append(links);
+  }
+  body.append(about.section);
+
+  body.scrollTop = scrollTop;
+  dom.sysUpdated.textContent = state.systemUpdatedAt
+    ? t('sys.updated', { time: formatLogTime(state.systemUpdatedAt) })
+    : '';
+}
+
+function buildDiagnosticReport() {
+  const system = state.system;
+  if (!system) return '';
+  const app = system.app || {};
+  const runtime = system.runtime || {};
+  const server = system.server || {};
+  const sys = system.system || {};
+  const manager = system.manager || {};
+  const cpu = sys.cpu || {};
+  const memory = sys.memory || {};
+  const processInfo = sys.process || {};
+  const projects = manager.projects || { total: 0, running: 0, stopped: 0, crashed: 0 };
+  const lines = [];
+
+  lines.push(t('sys.reportTitle'));
+  lines.push(`Generated: ${new Date().toISOString()}`);
+  lines.push('');
+  lines.push(`[${t('sys.sec.app')}]`);
+  lines.push(`${t('sys.app.name')}: ${app.name || 'EarthHost'} ${app.version || ''}`.trim());
+  lines.push(`${t('sys.app.version')}: ${app.version || '-'}`);
+  lines.push(`${t('sys.app.node')}: ${runtime.node || '-'}`);
+  lines.push(`${t('sys.app.os')}: ${runtime.platform || '-'} ${runtime.osRelease || ''} (${runtime.arch || '-'})`);
+  lines.push(
+    `${t('sys.app.environment')}: ${t('sys.app.envValue', {
+      arch: runtime.arch || '-',
+      platform: runtime.platform || '-',
+      release: runtime.osRelease || ''
+    })}`
+  );
+  lines.push(`${t('sys.app.server')}: ${server.listening ? t('sys.app.serverRunning') : t('sys.app.serverStopped')} (${server.host}:${server.port})`);
+  lines.push(`${t('sys.app.uptime')}: ${formatDuration((runtime.uptimeSeconds || 0) * 1000)}`);
+  lines.push(`${t('sys.app.pid')}: ${runtime.pid ?? '-'}`);
+  lines.push(`${t('sys.app.license')}: ${app.license || '-'}`);
+  lines.push('');
+  lines.push(`[${t('sys.sec.security')}]`);
+  lines.push(`${t('sys.fact.password')}: ${server.passwordRequired ? t('sys.fact.passwordOn') : t('sys.fact.passwordOff')}`);
+  lines.push(`${t('sys.fact.listen')}: ${server.host}:${server.port} (${server.localOnly ? 'local' : 'network'})`);
+  lines.push(`${t('sys.fact.allowedHosts')}: ${(server.allowedHosts || []).join(', ') || '-'}`);
+  lines.push(`${t('sys.fact.apiAccess')}: ${server.passwordRequired ? t('sys.fact.apiLocked') : t('sys.fact.apiOpen')}`);
+  lines.push(`${t('sys.fact.runFolder')}: ${t('sys.fact.runFolderOpen')}`);
+  lines.push(`${t('sys.fact.events')}: ${t('sys.fact.eventsValue')}`);
+  const warnings = systemWarnings(system);
+  for (const warning of warnings) {
+    const params = { name: warning.name || '', host: warning.host || '', count: warning.count ?? '' };
+    lines.push(
+      `- [${t(`sys.level.${warning.level}`)}] ${t(`sys.warn.${warning.code}`, params)}: ${t(`sys.warn.${warning.code}.desc`, params)}`
+    );
+  }
+  lines.push('');
+  lines.push(`[${t('sys.sec.status')}]`);
+  lines.push(
+    `${t('sys.status.cpu')}: ${Number.isFinite(cpu.usagePercent) ? `${cpu.usagePercent}%` : '-'} (${cpu.cores || 0} cores)`
+  );
+  lines.push(
+    `${t('sys.status.memory')}: ${formatBytesCompact(memory.usedBytes)} / ${formatBytesCompact(memory.totalBytes)} (${memory.percent || 0}%)`
+  );
+  lines.push(`${t('sys.status.panelMemory')}: ${formatBytesCompact(processInfo.rssBytes)}`);
+  lines.push(
+    `${t('sys.status.projects')}: ${t('sys.status.projectsValue', {
+      running: projects.running || 0,
+      total: projects.total || 0,
+      stopped: projects.stopped || 0
+    })}`
+  );
+  lines.push(`${t('sys.status.websocket')}: ${state.wsConnected ? t('sys.status.wsConnected') : t('sys.status.wsDisconnected')}`);
+  lines.push('');
+  lines.push(`[${t('sys.sec.diagnostics')}]`);
+  const events = Array.isArray(system.events) ? system.events : [];
+  if (events.length === 0) lines.push(t('sys.diag.noEvents'));
+  for (const event of events.slice(-15)) {
+    lines.push(
+      `${new Date(event.time || system.generatedAt || Date.now()).toISOString()} [${event.kind}] ${event.title || event.projectId}: ${event.message || ''}`
+    );
+  }
+  const problems = [...state.projects.values()].filter(
+    (project) => project.status === 'crashed' || (project.alert && project.alert.active)
+  );
+  for (const project of problems) {
+    const message = project.lastError || (project.alert && project.alert.message) || '';
+    lines.push(`${t('sys.diag.projectErrors')}: ${project.name || project.id} [${project.status}] ${message}`.trim());
+  }
+  return lines.join('\n');
+}
+
+async function copyDiagnosticReport() {
+  const report = buildDiagnosticReport();
+  if (!report) {
+    toast(t('sys.loadError'), 'error');
+    return;
+  }
+  let copied = false;
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(report);
+      copied = true;
+    } catch {
+      copied = false;
+    }
+  }
+  if (!copied) {
+    const helper = document.createElement('textarea');
+    helper.value = report;
+    helper.setAttribute('readonly', '');
+    helper.style.position = 'fixed';
+    helper.style.opacity = '0';
+    document.body.append(helper);
+    helper.select();
+    try {
+      copied = document.execCommand('copy');
+    } catch {
+      copied = false;
+    }
+    helper.remove();
+  }
+  toast(t(copied ? 'sys.reportCopied' : 'sys.reportCopyFailed'), copied ? 'success' : 'error');
+}
+
+function openSystemCenter() {
+  if (state.systemOpen || !dom.sysCenterPanel) return;
+  state.systemOpen = true;
+  state.systemReturnFocus = document.activeElement;
+  dom.sysCenterBackdrop.hidden = false;
+  dom.sysCenterPanel.hidden = false;
+  if (!state.system) renderSystemCenter();
+  requestAnimationFrame(() => {
+    dom.sysCenterBackdrop.classList.add('open');
+    dom.sysCenterPanel.classList.add('open');
+  });
+  dom.sysCenterBtn.setAttribute('aria-expanded', 'true');
+  updateSystemBadge();
+  loadSystemInfo();
+  setTimeout(() => {
+    if (dom.sysCloseBtn) dom.sysCloseBtn.focus();
+  }, 60);
+}
+
+function closeSystemCenter() {
+  if (!state.systemOpen || !dom.sysCenterPanel) return;
+  state.systemOpen = false;
+  dom.sysCenterBtn.setAttribute('aria-expanded', 'false');
+  dom.sysCenterPanel.classList.remove('open');
+  dom.sysCenterBackdrop.classList.remove('open');
+  setTimeout(() => {
+    if (state.systemOpen) return;
+    dom.sysCenterPanel.hidden = true;
+    dom.sysCenterBackdrop.hidden = true;
+  }, 260);
+  if (state.systemReturnFocus && typeof state.systemReturnFocus.focus === 'function') {
+    state.systemReturnFocus.focus();
+  }
+}
+
+function initSystemCenter() {
+  if (!dom.sysCenterBtn || !dom.sysCenterPanel) return;
+  dom.sysCenterBtn.addEventListener('click', () => {
+    if (state.systemOpen) closeSystemCenter();
+    else openSystemCenter();
+  });
+  dom.sysCloseBtn.addEventListener('click', closeSystemCenter);
+  dom.sysCenterBackdrop.addEventListener('click', closeSystemCenter);
+  dom.sysRefreshBtn.addEventListener('click', () => loadSystemInfo());
+  dom.sysCopyBtn.addEventListener('click', () => copyDiagnosticReport());
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && state.systemOpen) {
+      event.preventDefault();
+      closeSystemCenter();
+    }
+  });
+  state.systemInterval = setInterval(() => {
+    if (state.shuttingDown || document.hidden) return;
+    if (!state.wsConnected && !state.systemOpen) return;
+    loadSystemInfo({ silent: true });
+  }, 6000);
+  loadSystemInfo({ silent: true });
+}
+
 function bindEvents() {
   dom.projectList.addEventListener('click', (event) => {
     const actionButton = event.target.closest('[data-action]');
@@ -2106,6 +2649,7 @@ function refreshLanguageUI() {
   if (!dom.offlineOverlay.hidden) renderOffline();
   if (state.selectedId) applyLogFilters();
   else dom.logEmptyText.textContent = t('logs.selectProject');
+  if (state.systemOpen) renderSystemCenter();
   if (dom.projectDialog.open) {
     const definition = state.editingId ? state.definitions.get(state.editingId) : null;
     const project = state.editingId ? state.projects.get(state.editingId) : null;
@@ -2121,6 +2665,7 @@ window.HostI18n.onChange(refreshLanguageUI);
 
 Stickers.init();
 bindEvents();
+initSystemCenter();
 positionStreamPill(true);
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(() => positionStreamPill(true));
