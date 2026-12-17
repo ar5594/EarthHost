@@ -113,7 +113,7 @@ async function waitFor(check, timeoutMs = 5000) {
 }
 
 async function createPanel(options = {}) {
-  const { password = '' } = options;
+  const { password = '', server = {} } = options;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'earthhost-test-'));
   const scriptDir = path.join(dir, 'app');
   fs.mkdirSync(scriptDir, { recursive: true });
@@ -123,7 +123,7 @@ async function createPanel(options = {}) {
   );
   const port = await freePort();
   const config = {
-    server: { host: '127.0.0.1', port, password },
+    server: { host: '127.0.0.1', port, password, ...server },
     logs: { directory: path.join(dir, 'logs'), tailLines: 100 },
     projects: [{ id: 'demo', name: 'Demo', script: 'index.js', cwd: scriptDir }]
   };
@@ -352,6 +352,129 @@ test('/api/events with password: local is open, other clients need a session', a
       headers: { Cookie: cookie }
     });
     assert.equal(stateWithSession.status, 200);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('/api/events rejects proxied requests without a session', async () => {
+  const ctx = await createPanel({ password: 'secret' });
+  try {
+    const proxyHeaders = [
+      { 'X-Forwarded-For': '203.0.113.5' },
+      { 'X-Real-IP': '203.0.113.5' },
+      { Forwarded: 'for=203.0.113.5' }
+    ];
+
+    for (const headers of proxyHeaders) {
+      const res = await request(ctx.port, { path: '/api/events?since=0', headers });
+      assert.equal(res.status, 401, JSON.stringify(headers));
+      const lowerHeaders = Object.fromEntries(
+        Object.entries(headers).map(([key, value]) => [key.toLowerCase(), value])
+      );
+      assert.equal(
+        ctx.panel._isLocalRequest({
+          headers: { host: '127.0.0.1:3789', ...lowerHeaders },
+          socket: { remoteAddress: '127.0.0.1' }
+        }),
+        false,
+        JSON.stringify(headers)
+      );
+    }
+
+    // Direct local request without proxy headers is still allowed.
+    const direct = await request(ctx.port, { path: '/api/events?since=0' });
+    assert.equal(direct.status, 200);
+
+    // A proxied request with a valid session is allowed.
+    const login = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/login',
+      body: { password: 'secret' }
+    });
+    assert.equal(login.status, 200);
+    const cookie = String(login.headers['set-cookie']).split(';')[0];
+    const proxied = await request(ctx.port, {
+      path: '/api/events?since=0',
+      headers: { 'X-Forwarded-For': '203.0.113.5', Cookie: cookie }
+    });
+    assert.equal(proxied.status, 200);
+    assert.equal(proxied.json.ok, true);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('server.allowedHosts allows listed domains and requires a password', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'earthhost-cfg-'));
+  try {
+    const badPath = path.join(dir, 'bad.json');
+    fs.writeFileSync(
+      badPath,
+      JSON.stringify({
+        server: { host: '127.0.0.1', port: 3789, allowedHosts: ['panel.example.com'] },
+        projects: []
+      })
+    );
+    assert.throws(() => new ConfigStore(badPath), /allowedHosts/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  const ctx = await createPanel({
+    password: 'secret',
+    server: { allowedHosts: ['panel.example.com'] }
+  });
+  try {
+    const allowed = await request(ctx.port, {
+      path: '/api/health',
+      headers: { Host: 'panel.example.com' }
+    });
+    assert.equal(allowed.status, 200);
+
+    const allowedPort = await request(ctx.port, {
+      path: '/api/health',
+      headers: { Host: `panel.example.com:${ctx.port}` }
+    });
+    assert.equal(allowedPort.status, 200);
+
+    const local = await request(ctx.port, {
+      path: '/api/health',
+      headers: { Host: `127.0.0.1:${ctx.port}` }
+    });
+    assert.equal(local.status, 200);
+
+    const other = await request(ctx.port, {
+      path: '/api/health',
+      headers: { Host: 'evil.example' }
+    });
+    assert.equal(other.status, 403);
+
+    const suffix = await request(ctx.port, {
+      path: '/api/health',
+      headers: { Host: 'panel.example.com.evil.example' }
+    });
+    assert.equal(suffix.status, 403);
+
+    // The allowed domain still needs a session for the API.
+    const state = await request(ctx.port, {
+      path: '/api/state',
+      headers: { Host: 'panel.example.com' }
+    });
+    assert.equal(state.status, 401);
+
+    const upgradeEvil = await rawUpgrade(ctx.port, 'evil.example');
+    assert.match(upgradeEvil, /^HTTP\/1\.1 403/);
+    const upgradeAllowed = await rawUpgrade(ctx.port, 'panel.example.com');
+    assert.match(upgradeAllowed, /^HTTP\/1\.1 401/);
+
+    const login = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/login',
+      headers: { Host: 'panel.example.com', Origin: 'http://panel.example.com' },
+      body: { password: 'secret' }
+    });
+    assert.equal(login.status, 200);
   } finally {
     await ctx.close();
   }
