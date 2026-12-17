@@ -36,8 +36,8 @@ dedicated WebView2 desktop window with a tray icon and Windows error toasts.
 ## التثبيت والتشغيل
 
 ```powershell
-git clone https://github.com/<your-user>/earthhost.git
-cd earthhost
+git clone https://github.com/ar5594/EarthHost.git
+cd EarthHost
 npm install
 copy config.example.json config.json
 npm start
