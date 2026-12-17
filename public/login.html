@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0b0d" id="themeColorMeta">
+  <title>EarthHost</title>
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <script src="/theme-init.js"></script>
+  <script src="/assets/i18n.js"></script>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="login-page">
+  <!-- Icons: Lucide v1.91.0 (ISC), inlined locally. -->
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="i-log-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></symbol>
+    <symbol id="i-shield-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  </svg>
+
+  <main class="login-shell">
+    <section class="login-card">
+      <h1 class="login-brand">
+        <img class="brand-logo" src="/assets/host-panel-logo.gif?v=5" width="32" height="32" alt="" aria-hidden="true">
+        <span>EarthHost</span>
+      </h1>
+      <p class="login-subtitle" data-i18n="login.subtitle">كلمة المرور مطلوبة</p>
+
+      <form id="loginForm" novalidate>
+        <label class="field">
+          <span>
+            <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
+            <span data-i18n="login.password">كلمة المرور</span>
+          </span>
+          <input id="password" name="password" type="password" autocomplete="current-password" autofocus required dir="ltr">
+        </label>
+        <p class="form-error" id="loginError" hidden></p>
+        <button class="btn btn-primary btn-block" id="loginBtn" type="submit">
+          <svg class="icon" aria-hidden="true"><use href="#i-log-in"></use></svg>
+          <span data-i18n="login.submit">دخول</span>
+        </button>
+      </form>
+
+      <p class="login-foot">
+        <svg class="icon" aria-hidden="true"><use href="#i-shield-check"></use></svg>
+        <span data-i18n="login.localOnly">محلي فقط، بدون اتصال خارجي.</span>
+      </p>
+    </section>
+  </main>
+  <button class="icon-btn login-lang" id="langToggleBtn" type="button" title="التبديل إلى الإنجليزية" aria-label="التبديل إلى الإنجليزية">
+    <span class="lang-label">EN</span>
+  </button>
+  <script src="/login.js" type="module"></script>
+</body>
+</html>

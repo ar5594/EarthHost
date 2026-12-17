@@ -1,0 +1,86 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 3789,
+    "password": ""
+  },
+  "monitor": {
+    "intervalMs": 2500,
+    "treeRefreshMs": 10000
+  },
+  "logs": {
+    "directory": "logs",
+    "maxFileSizeMB": 5,
+    "maxFiles": 4,
+    "maxDays": 14,
+    "tailLines": 1000
+  },
+  "projects": [
+    {
+      "id": "website-demo",
+      "name": "Website Demo",
+      "script": "index.js",
+      "cwd": "./examples/website",
+      "args": [],
+      "env": {},
+      "autoStart": false,
+      "restart": {
+        "enabled": true,
+        "maxAttempts": 8,
+        "initialDelayMs": 1000,
+        "maxDelayMs": 30000,
+        "resetAfterMs": 60000
+      },
+      "alerts": {
+        "memoryMB": 0,
+        "cpuPercent": 0,
+        "autoRestart": false,
+        "cooldownMs": 120000
+      }
+    },
+    {
+      "id": "worker-demo",
+      "name": "Worker Demo",
+      "script": "index.js",
+      "cwd": "./examples/worker",
+      "args": [],
+      "env": {},
+      "autoStart": false,
+      "restart": {
+        "enabled": true,
+        "maxAttempts": 8,
+        "initialDelayMs": 1000,
+        "maxDelayMs": 30000,
+        "resetAfterMs": 60000
+      },
+      "alerts": {
+        "memoryMB": 0,
+        "cpuPercent": 0,
+        "autoRestart": false,
+        "cooldownMs": 120000
+      }
+    },
+    {
+      "id": "unstable-demo",
+      "name": "Unstable Demo",
+      "script": "index.js",
+      "cwd": "./examples/unstable",
+      "args": [],
+      "env": {},
+      "autoStart": false,
+      "restart": {
+        "enabled": true,
+        "maxAttempts": 5,
+        "initialDelayMs": 1000,
+        "maxDelayMs": 15000,
+        "resetAfterMs": 60000
+      },
+      "alerts": {
+        "memoryMB": 0,
+        "cpuPercent": 0,
+        "autoRestart": false,
+        "cooldownMs": 120000
+      }
+    }
+  ]
+}

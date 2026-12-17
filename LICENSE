@@ -1,0 +1,36 @@
+MIT License
+
+Copyright (c) 2026 EarthHost contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+## Third-party assets
+
+| Asset | Path | License |
+|-------|------|---------|
+| IBM Plex Sans Arabic | `public/assets/fonts/` | SIL Open Font License 1.1 |
+| JetBrains Mono | `public/assets/fonts/` | SIL Open Font License 1.1 |
+| lottie-web 5.12.2 (light) | `public/assets/js/lottie_light.min.js` | MIT |
+| Lucide icons | inlined in `public/*.html` | ISC |
+| Lottie stickers | `public/assets/stickers/` | CC0 1.0 (original) |
+
+Each asset keeps its own license when redistributed. Details are in
+`public/assets/README.md`.

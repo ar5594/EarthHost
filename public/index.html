@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#041526" id="themeColorMeta">
+  <title>EarthHost</title>
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <script src="/theme-init.js"></script>
+  <script src="/assets/i18n.js"></script>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- Icons: Lucide v1.91.0 (ISC), inlined locally. -->
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+    <symbol id="i-play-fill" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-stop-fill" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2.5" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+    <symbol id="i-add-project" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></symbol>
+    <symbol id="i-wifi-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/></symbol>
+    <symbol id="i-loader" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+    <symbol id="i-eraser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></symbol>
+    <symbol id="i-x-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></symbol>
+    <symbol id="i-bell-ring" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M22 8c0-2.3-.8-4.3-2-6"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/><path d="M4 2C2.8 3.7 2 5.7 2 8"/></symbol>
+    <symbol id="i-power-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64A9 9 0 0 1 20.77 15"/><path d="M6.16 6.16a9 9 0 1 0 12.68 12.68"/><path d="M12 2v4"/><path d="m2 2 20 20"/></symbol>
+    <symbol id="i-log-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></symbol>
+    <symbol id="i-server-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 2h13a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-5"/><path d="M10 10 2.5 2.5C2 2 2 2.5 2 5v3a2 2 0 0 0 2 2z"/><path d="M22 17v-1a2 2 0 0 0-2-2h-1"/><path d="M4 14a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h16.5l1-.5.5.5-8-8z"/><path d="M6 18h.01"/><path d="m2 2 20 20"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></symbol>
+    <symbol id="i-memory" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 19v-3"/><path d="M10 19v-3"/><path d="M14 19v-3"/><path d="M18 19v-3"/><path d="M8 11V9"/><path d="M16 11V9"/><path d="M12 11V9"/><path d="M2 15h20"/><path d="M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1.1a2 2 0 0 0 0 3.837V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5.1a2 2 0 0 0 0-3.837Z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+  </svg>
+
+  <div id="app" class="app" hidden>
+    <header class="topbar">
+      <div class="topbar-brand">
+        <span class="brand-name">
+          <img class="brand-logo" id="brandLogo" src="/assets/host-panel-logo.gif?v=5" width="32" height="32" alt="" aria-hidden="true">
+          <span>EarthHost</span>
+        </span>
+        <span class="connection" id="connection" data-state="connecting">
+          <svg class="icon conn-icon conn-loading" aria-hidden="true"><use href="#i-loader"></use></svg>
+          <svg class="icon conn-icon conn-online" aria-hidden="true"><use href="#i-wifi"></use></svg>
+          <svg class="icon conn-icon conn-offline" aria-hidden="true"><use href="#i-wifi-off"></use></svg>
+          <span id="connectionText" data-i18n="conn.connecting">جارٍ الاتصال</span>
+        </span>
+      </div>
+      <div class="top-actions">
+        <div class="menu" id="actionsMenuWrap">
+          <button class="btn btn-secondary" id="actionsBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="actionsMenu">
+            <span data-i18n="actions.menu">إجراءات</span>
+            <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+          </button>
+          <div class="menu-pop" id="actionsMenu" role="menu" hidden>
+            <button class="menu-item" id="startAllBtn" type="button" role="menuitem">
+              <svg class="icon icon-fill" aria-hidden="true"><use href="#i-play-fill"></use></svg><span data-i18n="actions.startAll">تشغيل الكل</span>
+            </button>
+            <button class="menu-item" id="stopAllBtn" type="button" role="menuitem">
+              <svg class="icon icon-fill" aria-hidden="true"><use href="#i-stop-fill"></use></svg><span data-i18n="actions.stopAll">إيقاف الكل</span>
+            </button>
+            <button class="menu-item" id="restartAllBtn" type="button" role="menuitem">
+              <svg class="icon" aria-hidden="true"><use href="#i-restart"></use></svg><span data-i18n="actions.restartAll">إعادة الكل</span>
+            </button>
+            <button class="menu-item" id="runFolderBtn" type="button" role="menuitem">
+              <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg><span data-i18n="actions.runFolder">تشغيل من مسار</span>
+            </button>
+          </div>
+        </div>
+        <button class="icon-btn lang-btn" id="langToggleBtn" type="button" title="تبديل اللغة" aria-label="تبديل اللغة">
+          <span class="lang-label">EN</span>
+        </button>
+        <button class="icon-btn" id="themeToggleBtn" type="button" title="تبديل الوضع" aria-label="تبديل الوضع" data-i18n-title="actions.theme" data-i18n-aria-label="actions.theme">
+          <svg class="icon theme-icon-sun"><use href="#i-sun"></use></svg>
+          <svg class="icon theme-icon-moon"><use href="#i-moon"></use></svg>
+        </button>
+        <button class="icon-btn danger" id="shutdownBtn" type="button" title="إغلاق اللوحة" aria-label="إغلاق اللوحة" data-i18n-title="actions.shutdown" data-i18n-aria-label="actions.shutdown">
+          <svg class="icon"><use href="#i-power"></use></svg>
+        </button>
+        <button class="btn btn-primary" id="addProjectBtn" type="button" title="مشروع جديد" aria-label="مشروع جديد" data-i18n-title="actions.newProject" data-i18n-aria-label="actions.newProject">
+          <svg class="icon" aria-hidden="true"><use href="#i-add-project"></use></svg><span data-i18n="actions.newProject">مشروع جديد</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="sidebar-head">
+          <span class="sidebar-title">
+            <span data-i18n="sidebar.projects">المشاريع</span>
+          </span>
+          <span class="sidebar-count"><span id="runningCount">0</span> <span data-i18n="sidebar.of">من</span> <span id="projectCount">0</span> <span data-i18n="sidebar.running">تعمل</span></span>
+          <button class="icon-btn" id="refreshBtn" type="button" title="تحديث" aria-label="تحديث" data-i18n-title="actions.refresh" data-i18n-aria-label="actions.refresh">
+            <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>
+          </button>
+        </div>
+        <div class="project-list" id="projectList"></div>
+        <div class="sidebar-foot">
+          <span class="server-pill">
+            <span id="serverInfo">127.0.0.1</span>
+          </span>
+          <span class="local-note">
+            <span data-i18n="sidebar.local">محلي</span>
+          </span>
+        </div>
+      </aside>
+
+      <main class="main">
+        <section class="empty-state" id="emptyState">
+          <span class="empty-icon" aria-hidden="true">
+            <svg class="icon"><use href="#i-inbox"></use></svg>
+          </span>
+          <h2 data-i18n="empty.title">لا توجد مشاريع بعد</h2>
+          <button class="btn btn-primary" id="emptyAddBtn" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-add-project"></use></svg><span data-i18n="empty.add">إضافة مشروع</span>
+          </button>
+        </section>
+
+        <div class="project-view" id="projectView" hidden>
+          <section class="project-head card">
+            <div class="project-identity">
+              <div class="project-title">
+                <span class="sticker sticker-status" id="statusSticker" data-sticker="stopped" data-play="state" aria-hidden="true"></span>
+                <h2 id="projectName">—</h2>
+                <span class="status" id="statusPill" data-status="stopped">متوقف</span>
+              </div>
+              <div class="project-subline">
+                <p class="project-path" id="projectSubtitle" role="button" tabindex="0" dir="ltr" title="">
+                  <svg class="icon path-icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+                  <span class="project-path-text" id="projectPathText"><span class="project-path-head">—</span></span>
+                  <svg class="icon path-copy" aria-hidden="true"><use href="#i-copy"></use></svg>
+                </p>
+                <span class="project-facts">
+                  <span><bdi id="processesValue">0</bdi> <span data-i18n="project.processes">عمليات</span></span>
+                  <span class="fact-sep" aria-hidden="true">·</span>
+                  <span id="updatedValue">—</span>
+                </span>
+              </div>
+            </div>
+            <div class="project-actions">
+              <button class="btn btn-sm btn-primary" id="startProjectBtn" type="button">
+                <svg class="icon icon-fill" aria-hidden="true"><use href="#i-play-fill"></use></svg><span data-i18n="actions.start">تشغيل</span>
+              </button>
+              <button class="btn btn-sm btn-primary" id="stopProjectBtn" type="button">
+                <svg class="icon icon-fill" aria-hidden="true"><use href="#i-stop-fill"></use></svg><span data-i18n="actions.stop">إيقاف</span>
+              </button>
+              <button class="icon-btn" id="restartProjectBtn" type="button" title="إعادة" aria-label="إعادة" data-i18n-title="actions.restart" data-i18n-aria-label="actions.restart">
+                <svg class="icon" aria-hidden="true"><use href="#i-restart"></use></svg>
+              </button>
+              <button class="icon-btn" id="editProjectBtn" type="button" title="تعديل" aria-label="تعديل" data-i18n-title="actions.edit" data-i18n-aria-label="actions.edit">
+                <svg class="icon" aria-hidden="true"><use href="#i-pencil"></use></svg>
+              </button>
+              <button class="icon-btn danger" id="deleteProjectBtn" type="button" title="حذف" aria-label="حذف" data-i18n-title="actions.delete" data-i18n-aria-label="actions.delete">
+                <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+              </button>
+            </div>
+          </section>
+
+          <div class="alert-row" id="alertBanner" hidden>
+            <span class="sticker sticker-xs" id="alertSticker" data-sticker="alert" data-play="state" aria-hidden="true"></span>
+            <span id="alertText"></span>
+          </div>
+
+          <section class="metrics card" aria-label="استهلاك المشروع" data-i18n-aria-label="project.usage">
+            <article class="metric">
+              <span class="metric-head">
+                <svg class="icon" aria-hidden="true"><use href="#i-cpu"></use></svg>
+                <span>CPU</span>
+              </span>
+              <div class="metric-body">
+                <strong class="metric-value" id="cpuValue">0.0%</strong>
+                <svg class="sparkline" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="sparkAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" class="spark-grad-top"></stop>
+                      <stop offset="100%" class="spark-grad-bottom"></stop>
+                    </linearGradient>
+                  </defs>
+                  <path id="cpuSparkArea" class="spark-area" d=""></path>
+                  <path id="cpuSpark" class="spark-line" d=""></path>
+                </svg>
+              </div>
+              <span class="metric-sub" id="cpuHint">—</span>
+            </article>
+            <article class="metric">
+              <span class="metric-head">
+                <svg class="icon" aria-hidden="true"><use href="#i-memory"></use></svg>
+                <span data-i18n="project.memory">الذاكرة</span>
+              </span>
+              <div class="metric-body">
+                <strong class="metric-value" id="memValue">0 MB</strong>
+                <svg class="sparkline" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
+                  <path id="memSparkArea" class="spark-area" d=""></path>
+                  <path id="memSpark" class="spark-line" d=""></path>
+                </svg>
+              </div>
+              <span class="metric-sub" id="memHint">—</span>
+            </article>
+            <article class="metric">
+              <span class="metric-head">
+                <svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>
+                <span data-i18n="project.uptime">المدة</span>
+              </span>
+              <div class="metric-body">
+                <strong class="metric-value" id="uptimeValue">00:00:00</strong>
+              </div>
+              <span class="metric-sub" id="pidValue">PID —</span>
+            </article>
+            <article class="metric">
+              <span class="metric-head">
+                <svg class="icon" aria-hidden="true"><use href="#i-restart"></use></svg>
+                <span data-i18n="project.restarts">الإعادات</span>
+              </span>
+              <div class="metric-body">
+                <strong class="metric-value" id="restartsValue">0</strong>
+              </div>
+              <span class="metric-sub" id="autoRestartsValue">تلقائي 0</span>
+            </article>
+          </section>
+
+          <section class="console-panel card">
+            <div class="console-head">
+              <div class="console-title">
+                <span class="console-name" data-i18n="logs.title">السجل</span>
+                <span class="console-count" id="logCount">0</span>
+              </div>
+              <div class="console-tools">
+                <div class="segmented" id="streamFilter" role="group" aria-label="تصفية" data-i18n-aria-label="logs.filter">
+                  <span class="segmented-pill" aria-hidden="true"></span>
+                  <button class="active" type="button" data-stream="all" data-i18n="logs.all">الكل</button>
+                  <button type="button" data-stream="stdout" data-i18n="logs.stdout">مخرجات</button>
+                  <button type="button" data-stream="stderr" data-i18n="logs.stderr">أخطاء</button>
+                  <button type="button" data-stream="system" data-i18n="logs.system">نظام</button>
+                </div>
+                <label class="search-box">
+                  <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+                  <input id="logSearch" type="search" placeholder="بحث" autocomplete="off" data-i18n-placeholder="logs.search">
+                </label>
+                <label class="switch-label" title="التمرير التلقائي" data-i18n-title="logs.autoScroll">
+                  <input id="autoScroll" type="checkbox" checked>
+                  <span class="switch"></span>
+                  <span data-i18n="logs.auto">تلقائي</span>
+                </label>
+                <button class="btn btn-sm" id="clearLogsBtn" type="button">
+                  <svg class="icon" aria-hidden="true"><use href="#i-eraser"></use></svg><span data-i18n="actions.clear">مسح</span>
+                </button>
+              </div>
+            </div>
+            <div class="log-viewport" id="logsViewport" role="log" aria-live="polite" tabindex="0">
+              <div class="log-empty" id="logEmpty">
+                <svg class="icon" aria-hidden="true"><use href="#i-inbox"></use></svg>
+                <span id="logEmptyText" data-i18n="logs.waiting">بانتظار الخرج</span>
+              </div>
+              <div class="log-lines" id="logLines"></div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div class="offline-overlay" id="offlineOverlay" hidden>
+    <div class="offline-card">
+      <span class="offline-icon" aria-hidden="true">
+        <svg class="icon"><use href="#i-server-off"></use></svg>
+      </span>
+      <h2 id="offlineTitle" data-i18n="offline.closedTitle">تم الإغلاق</h2>
+      <p id="offlineText" data-i18n="offline.closedText">الواجهة غير متصلة بالمدير.</p>
+      <button class="btn btn-primary" id="reloadBtn" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg><span data-i18n="actions.retry">إعادة المحاولة</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <dialog class="modal" id="projectDialog">
+    <form id="projectForm" method="dialog" novalidate>
+      <div class="modal-head">
+        <h2>
+          <svg class="icon" aria-hidden="true"><use id="projectDialogIcon" href="#i-add-project"></use></svg>
+          <span id="projectDialogTitle" data-i18n="dialog.newTitle">مشروع جديد</span>
+        </h2>
+        <button class="icon-btn" id="closeProjectDialogBtn" type="button" aria-label="إغلاق" data-i18n-aria-label="actions.close">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span data-i18n="dialog.name">الاسم</span>
+          <input id="fieldName" name="name" type="text" maxlength="120" required placeholder="اسم المشروع" data-i18n-placeholder="dialog.namePlaceholder">
+        </label>
+
+        <div class="field">
+          <span data-i18n="dialog.script">الملف</span>
+          <div class="field-row">
+            <input id="fieldScript" name="script" type="text" required placeholder="index.js" dir="ltr">
+            <button class="btn btn-sm field-pick" id="pickScriptBtn" type="button" title="اختيار ملف" data-i18n-title="dialog.chooseFile" data-i18n-aria-label="dialog.chooseFile">
+              <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg><span data-i18n="dialog.chooseFile">اختيار ملف</span>
+            </button>
+            <input id="scriptFileInput" type="file" accept=".js,.mjs,.cjs" multiple hidden>
+          </div>
+          <small id="scriptUploadHint" hidden></small>
+          <button class="link-btn" id="pickFolderBtn" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg><span data-i18n="dialog.chooseFolder">أو اختر مجلد المشروع</span>
+          </button>
+          <input id="folderFileInput" type="file" webkitdirectory multiple hidden>
+          <button class="link-btn" id="pickLocalFolderBtn" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg><span data-i18n="dialog.useLocalFolder">أو شغّل مجلداً من جهازك</span>
+          </button>
+        </div>
+
+        <label class="field">
+          <span data-i18n="dialog.localPath">المسار على الجهاز</span>
+          <input id="fieldLocalPath" type="text" placeholder="C:\Users\me\Desktop\my-bot" dir="ltr">
+        </label>
+
+        <input id="fieldId" name="id" type="hidden">
+        <input id="fieldCwd" name="cwd" type="hidden" value=".">
+
+        <p class="form-error" id="projectFormError" hidden></p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="projectCancelBtn" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg><span data-i18n="actions.cancel">إلغاء</span>
+        </button>
+        <button class="btn btn-primary" id="projectSubmitBtn" type="submit">
+          <svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span data-i18n="actions.save">حفظ</span>
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal modal-sm" id="runPathDialog">
+    <form id="runPathForm" method="dialog" novalidate>
+      <div class="modal-head">
+        <h2>
+          <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+          <span data-i18n="runPath.title">تشغيل من مسار</span>
+        </h2>
+        <button class="icon-btn" id="runPathCloseBtn" type="button" aria-label="إغلاق" data-i18n-aria-label="actions.close">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span data-i18n="dialog.localPath">المسار على الجهاز</span>
+          <input id="runPathInput" type="text" placeholder="C:\Users\me\Desktop\my-bot" dir="ltr">
+        </label>
+        <p class="form-error" id="runPathError" hidden></p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="runPathCancelBtn" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg><span data-i18n="actions.cancel">إلغاء</span>
+        </button>
+        <button class="btn btn-primary" id="runPathSubmitBtn" type="submit">
+          <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg><span data-i18n="actions.start">تشغيل</span>
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal modal-sm" id="confirmDialog">
+    <div class="modal-head">
+      <h2>
+        <svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>
+        <span data-i18n="confirm.title">تأكيد</span>
+      </h2>
+      <button class="icon-btn" id="confirmCloseBtn" type="button" aria-label="إغلاق" data-i18n-aria-label="actions.close">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p class="confirm-text" id="confirmText"></p>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="confirmCancelBtn" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg><span data-i18n="actions.cancel">إلغاء</span>
+      </button>
+      <button class="btn btn-danger" id="confirmOkBtn" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span id="confirmOkLabel">تأكيد</span>
+      </button>
+    </div>
+  </dialog>
+
+  <dialog class="modal modal-sm" id="shutdownDialog">
+    <div class="modal-head">
+      <h2>
+        <svg class="icon" aria-hidden="true"><use href="#i-power"></use></svg>
+        <span data-i18n="shutdown.title">إغلاق اللوحة</span>
+      </h2>
+      <button class="icon-btn" id="shutdownCancelX" type="button" aria-label="إلغاء" data-i18n-aria-label="actions.cancel">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="shutdown-options">
+        <button class="shutdown-option danger" id="shutdownStopBtn" type="button">
+          <span class="shutdown-option-head">
+            <svg class="icon" aria-hidden="true"><use href="#i-power-off"></use></svg>
+            <strong data-i18n="shutdown.stopAllTitle">إيقاف الكل والخروج</strong>
+          </span>
+          <span class="shutdown-option-desc" data-i18n="shutdown.stopAllDesc">إنهاء العمليات وإغلاق المدير</span>
+        </button>
+        <button class="shutdown-option" id="shutdownKeepBtn" type="button">
+          <span class="shutdown-option-head">
+            <svg class="icon" aria-hidden="true"><use href="#i-log-out"></use></svg>
+            <strong data-i18n="shutdown.keepTitle">إغلاق الواجهة فقط</strong>
+          </span>
+          <span class="shutdown-option-desc" data-i18n="shutdown.keepDesc">المشاريع تبقى تعمل</span>
+        </button>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="shutdownCancelBtn" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg><span data-i18n="actions.cancel">إلغاء</span>
+      </button>
+    </div>
+  </dialog>
+
+  <script src="/assets/js/lottie_light.min.js"></script>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

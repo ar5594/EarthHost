@@ -1,0 +1,31 @@
+{
+  "name": "earthhost",
+  "version": "1.0.0",
+  "description": "EarthHost - a local control panel for Node.js background projects on Windows",
+  "type": "module",
+  "main": "server.js",
+  "license": "MIT",
+  "keywords": [
+    "nodejs",
+    "process-manager",
+    "control-panel",
+    "windows",
+    "webview2",
+    "tray"
+  ],
+  "scripts": {
+    "start": "node server.js",
+    "start:open": "node server.js --open",
+    "build:exe": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-exe.ps1",
+    "autostart:install": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-autostart.ps1",
+    "autostart:uninstall": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/uninstall-autostart.ps1"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "pidtree": "^1.0.0",
+    "pidusage": "^4.1.0",
+    "ws": "^8.18.0"
+  }
+}
