@@ -1930,6 +1930,122 @@ html[dir="ltr"] .project-actions .btn {
   font-size: 11px;
 }
 
+.memory-limit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.memory-limit-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.memory-limit-step {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-family: var(--font-mono);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+
+.memory-limit-step:hover {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+}
+
+.memory-limit-step:active {
+  transform: scale(0.94);
+}
+
+.memory-limit-step:focus-visible,
+.memory-limit-presets button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.field .memory-limit-stepper input {
+  flex: 1 1 auto;
+  height: 36px;
+  padding: 0 10px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 10px;
+  background: var(--bg);
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.field .memory-limit-stepper input::-webkit-outer-spin-button,
+.field .memory-limit-stepper input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.field .memory-limit-stepper input.pop {
+  animation: memory-limit-pop 0.18s ease;
+}
+
+@keyframes memory-limit-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.035); }
+  100% { transform: scale(1); }
+}
+
+.memory-limit-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.memory-limit-presets button {
+  min-width: 58px;
+  height: 30px;
+  padding: 0 12px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease,
+    transform 0.12s ease;
+}
+
+.memory-limit-presets button[data-memory-preset="0"] {
+  font-family: var(--font-sans);
+}
+
+.memory-limit-presets button:hover {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+}
+
+.memory-limit-presets button:active {
+  transform: scale(0.95);
+}
+
+.memory-limit-presets button.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
 .check-row {
   display: flex;
   align-items: center;
