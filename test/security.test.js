@@ -113,7 +113,7 @@ async function waitFor(check, timeoutMs = 5000) {
 }
 
 async function createPanel(options = {}) {
-  const { password = '', server = {} } = options;
+  const { password = '', server = {}, extra = {} } = options;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'earthhost-test-'));
   const scriptDir = path.join(dir, 'app');
   fs.mkdirSync(scriptDir, { recursive: true });
@@ -125,7 +125,8 @@ async function createPanel(options = {}) {
   const config = {
     server: { host: '127.0.0.1', port, password, ...server },
     logs: { directory: path.join(dir, 'logs'), tailLines: 100 },
-    projects: [{ id: 'demo', name: 'Demo', script: 'index.js', cwd: scriptDir }]
+    ...extra,
+    projects: extra.projects || [{ id: 'demo', name: 'Demo', script: 'index.js', cwd: scriptDir }]
   };
   const configPath = path.join(dir, 'config.json');
   fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
@@ -558,6 +559,224 @@ test('/api/system reports crashed projects as critical warnings', async () => {
     assert.equal(crashed.name, 'Crashy');
     assert.equal(res.json.manager.projects.crashed, 1);
     assert.ok(res.json.events.some((event) => event.kind === 'crash' && event.time > 0));
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('each project gets --max-old-space-size and keeps a custom memory limit', async () => {
+  const ctx = await createPanel();
+  try {
+    const out = path.join(ctx.dir, 'exec-args.json');
+    fs.writeFileSync(
+      path.join(ctx.dir, 'app', 'mem.js'),
+      `const fs = require('fs');\nfs.writeFileSync(${JSON.stringify(out)}, JSON.stringify(process.execArgv));\n`
+    );
+    const added = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/projects',
+      body: {
+        id: 'mem',
+        name: 'Mem',
+        script: 'mem.js',
+        cwd: path.join(ctx.dir, 'app'),
+        memoryLimitMB: 128,
+        restart: { enabled: false }
+      }
+    });
+    assert.equal(added.status, 201);
+    assert.equal(added.json.project.memoryLimitMB, 128);
+
+    await request(ctx.port, { method: 'POST', path: '/api/projects/mem/start', body: {} });
+    const args = await waitFor(() => {
+      if (!fs.existsSync(out)) return null;
+      const text = fs.readFileSync(out, 'utf8');
+      return text.includes('--max-old-space-size=128') ? JSON.parse(text) : null;
+    });
+    assert.ok(args.includes('--max-old-space-size=128'));
+
+    const state = await request(ctx.port, { path: '/api/state' });
+    const defs = state.json.config.projects;
+    assert.equal(defs.find((item) => item.id === 'demo').memoryLimitMB, 512);
+
+    // Editing without memoryLimitMB keeps the custom value.
+    const edited = await request(ctx.port, {
+      method: 'PUT',
+      path: '/api/projects/mem',
+      body: { name: 'Mem 2', script: 'mem.js', cwd: path.join(ctx.dir, 'app') }
+    });
+    assert.equal(edited.status, 200);
+    assert.equal(edited.json.project.memoryLimitMB, 128);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('max running projects rejects extra starts and keeps running projects alive', async () => {
+  const ctx = await createPanel({ extra: { limits: { maxRunningProjects: 1 } } });
+  try {
+    const added = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/projects',
+      body: {
+        id: 'second',
+        name: 'Second',
+        script: 'index.js',
+        cwd: path.join(ctx.dir, 'app')
+      }
+    });
+    assert.equal(added.status, 201);
+
+    const firstStart = await request(ctx.port, { method: 'POST', path: '/api/projects/demo/start', body: {} });
+    assert.equal(firstStart.status, 200);
+    await waitFor(async () => {
+      const res = await request(ctx.port, { path: '/api/state' });
+      const demo = res.json.state.find((item) => item.id === 'demo');
+      return demo && demo.status === 'running' && demo.pid ? demo : null;
+    });
+
+    const secondStart = await request(ctx.port, { method: 'POST', path: '/api/projects/second/start', body: {} });
+    assert.equal(secondStart.status, 409);
+    assert.equal(secondStart.json.code, 'MAX_RUNNING');
+    assert.match(secondStart.json.error, /الحد الأقصى/);
+
+    const state = await request(ctx.port, { path: '/api/state' });
+    const demo = state.json.state.find((item) => item.id === 'demo');
+    const second = state.json.state.find((item) => item.id === 'second');
+    assert.equal(demo.status, 'running');
+    assert.equal(second.status, 'stopped');
+
+    const runFolder = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/run-folder',
+      body: { path: path.join(ctx.dir, 'app') }
+    });
+    assert.equal(runFolder.status, 409);
+    assert.equal(runFolder.json.code, 'MAX_RUNNING');
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('sensitive system folders are blocked by default and allowed with limits.allowSystemFolders', async () => {
+  const sensitive =
+    process.platform === 'win32' ? process.env.SystemRoot || 'C:\Windows' : '/etc';
+
+  const ctx = await createPanel();
+  try {
+    const res = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/projects',
+      body: { id: 'sys', name: 'Sys', script: 'index.js', cwd: sensitive }
+    });
+    assert.equal(res.status, 403);
+    assert.equal(res.json.code, 'SYSTEM_FOLDER');
+
+    const runFolder = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/run-folder',
+      body: { path: sensitive }
+    });
+    assert.equal(runFolder.status, 403);
+    assert.equal(runFolder.json.code, 'SYSTEM_FOLDER');
+
+    // A normal folder outside uploads is still allowed.
+    const normal = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/projects',
+      body: { id: 'normal', name: 'Normal', script: 'index.js', cwd: path.join(ctx.dir, 'app') }
+    });
+    assert.equal(normal.status, 201);
+  } finally {
+    await ctx.close();
+  }
+
+  const allowed = await createPanel({ extra: { limits: { allowSystemFolders: true } } });
+  try {
+    const res = await request(allowed.port, {
+      method: 'POST',
+      path: '/api/projects',
+      body: { id: 'sys', name: 'Sys', script: 'index.js', cwd: sensitive }
+    });
+    assert.equal(res.status, 201);
+  } finally {
+    await allowed.close();
+  }
+});
+
+test('folder upload rejects Windows reserved names, alternate data streams and trailing dots', async () => {
+  const ctx = await createPanel();
+  try {
+    const encode = (text) => Buffer.from(text, 'utf8').toString('base64');
+    const badPaths = ['CON.txt', 'nul.js', 'a:b.js', 'index.js.', 'index.js ', 'sub/COM1.js', 'aux/index.js'];
+    for (const badPath of badPaths) {
+      const res = await request(ctx.port, {
+        method: 'POST',
+        path: '/api/uploads',
+        body: { name: 'proj', files: [{ path: badPath, data: encode('x') }] }
+      });
+      assert.equal(res.status, 400, badPath);
+      assert.equal(res.json.code, 'BAD_UPLOAD_PATH', badPath);
+    }
+
+    const good = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/uploads',
+      body: {
+        name: 'proj',
+        files: [
+          { path: 'index.js', data: encode('console.log("hi");') },
+          { path: 'lib/helper-file.js', data: encode('module.exports = 1;') }
+        ]
+      }
+    });
+    assert.equal(good.status, 201);
+    assert.equal(good.json.file, 'index.js');
+    assert.equal(good.json.count, 2);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('/api/login and /api/logout reject requests from a foreign Origin', async () => {
+  const ctx = await createPanel({ password: 'secret' });
+  try {
+    const evilLogin = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/login',
+      headers: { Origin: 'http://evil.example' },
+      body: { password: 'secret' }
+    });
+    assert.equal(evilLogin.status, 403);
+    assert.equal(evilLogin.headers['set-cookie'], undefined);
+
+    const sameOrigin = `http://127.0.0.1:${ctx.port}`;
+    const login = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/login',
+      headers: { Origin: sameOrigin },
+      body: { password: 'secret' }
+    });
+    assert.equal(login.status, 200);
+    const cookie = String(login.headers['set-cookie']).split(';')[0];
+
+    const evilLogout = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/logout',
+      headers: { Origin: 'http://evil.example', Cookie: cookie },
+      body: {}
+    });
+    assert.equal(evilLogout.status, 403);
+    assert.equal(evilLogout.headers['set-cookie'], undefined);
+
+    const logout = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/logout',
+      headers: { Origin: sameOrigin, Cookie: cookie },
+      body: {}
+    });
+    assert.equal(logout.status, 200);
+    assert.match(String(logout.headers['set-cookie']), /Max-Age=0/);
   } finally {
     await ctx.close();
   }

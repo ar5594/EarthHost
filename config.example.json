@@ -15,12 +15,17 @@
     "maxDays": 14,
     "tailLines": 1000
   },
+  "limits": {
+    "maxRunningProjects": 5,
+    "allowSystemFolders": false
+  },
   "projects": [
     {
       "id": "website-demo",
       "name": "Website Demo",
       "script": "index.js",
       "cwd": "./examples/website",
+      "memoryLimitMB": 512,
       "args": [],
       "env": {},
       "autoStart": false,
@@ -43,6 +48,7 @@
       "name": "Worker Demo",
       "script": "index.js",
       "cwd": "./examples/worker",
+      "memoryLimitMB": 512,
       "args": [],
       "env": {},
       "autoStart": false,
@@ -65,6 +71,7 @@
       "name": "Unstable Demo",
       "script": "index.js",
       "cwd": "./examples/unstable",
+      "memoryLimitMB": 512,
       "args": [],
       "env": {},
       "autoStart": false,
