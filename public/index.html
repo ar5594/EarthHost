@@ -362,6 +362,24 @@
           <input id="fieldLocalPath" type="text" placeholder="C:\Users\me\Desktop\my-bot" dir="ltr">
         </label>
 
+        <div class="field">
+          <span data-i18n="dialog.memoryLimit">حد الذاكرة (MB)</span>
+          <div class="memory-limit">
+            <div class="memory-limit-stepper" dir="ltr">
+              <button class="memory-limit-step" id="memoryLimitMinus" type="button" aria-label="تقليل" data-i18n-aria-label="dialog.memoryDecrease">−</button>
+              <input id="fieldMemoryLimit" name="memoryLimitMB" type="number" min="0" max="1048576" step="256" value="512" inputmode="numeric">
+              <button class="memory-limit-step" id="memoryLimitPlus" type="button" aria-label="زيادة" data-i18n-aria-label="dialog.memoryIncrease">+</button>
+            </div>
+            <div class="memory-limit-presets" role="group" aria-label="حد الذاكرة" data-i18n-aria-label="dialog.memoryLimit">
+              <button type="button" data-memory-preset="0" data-i18n="dialog.memoryNoLimit">بلا حد</button>
+              <button type="button" data-memory-preset="256">256</button>
+              <button type="button" data-memory-preset="512">512</button>
+              <button type="button" data-memory-preset="1024">1024</button>
+              <button type="button" data-memory-preset="2048">2048</button>
+            </div>
+          </div>
+        </div>
+
         <input id="fieldId" name="id" type="hidden">
         <input id="fieldCwd" name="cwd" type="hidden" value=".">
 

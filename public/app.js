@@ -98,6 +98,10 @@ const dom = {
   folderFileInput: $('folderFileInput'),
   pickLocalFolderBtn: $('pickLocalFolderBtn'),
   fieldLocalPath: $('fieldLocalPath'),
+  fieldMemoryLimit: $('fieldMemoryLimit'),
+  memoryLimitMinus: $('memoryLimitMinus'),
+  memoryLimitPlus: $('memoryLimitPlus'),
+  memoryPresets: [...document.querySelectorAll('[data-memory-preset]')],
   confirmDialog: $('confirmDialog'),
   confirmText: $('confirmText'),
   confirmOkBtn: $('confirmOkBtn'),
@@ -1045,8 +1049,11 @@ function renderStats(project) {
   dom.memValue.classList.toggle('warn', Boolean(limits.memoryMB) && memoryMB > limits.memoryMB);
   renderSparkline(dom.memSpark, history.mem, dom.memSparkArea);
   dom.memHint.replaceChildren();
-  if (limits.memoryMB) dom.memHint.append(`${t('project.limit')} `, element('bdi', null, `${limits.memoryMB} MB`));
-  else dom.memHint.textContent = t('project.noLimit');
+  const hardMemoryLimit = Number(project.memoryLimitMB) || 0;
+  const memParts = [];
+  if (hardMemoryLimit > 0) memParts.push(`${t('project.memoryLimit')} ${hardMemoryLimit} MB`);
+  if (limits.memoryMB) memParts.push(`${t('project.limit')} ${limits.memoryMB} MB`);
+  dom.memHint.textContent = memParts.length ? memParts.join(' · ') : t('project.noLimit');
 
   const uptime = project.status === 'running' ? project.uptimeMs : project.lastUptimeMs || 0;
   dom.uptimeValue.textContent = formatDuration(uptime);
@@ -1394,6 +1401,31 @@ function markBusy(disabled) {
   dom.projectSubmitBtn.querySelector('span').textContent = disabled ? t('actions.saving') : t('actions.save');
 }
 
+const MEMORY_LIMIT_STEP = 256;
+const MEMORY_LIMIT_MAX = 1048576;
+
+function memoryLimitValue() {
+  const value = Number(dom.fieldMemoryLimit.value);
+  return Number.isFinite(value) ? Math.round(value) : 0;
+}
+
+function syncMemoryLimitPresets() {
+  const value = memoryLimitValue();
+  for (const preset of dom.memoryPresets) {
+    preset.classList.toggle('active', Number(preset.dataset.memoryPreset) === value);
+  }
+}
+
+function setMemoryLimit(value, { smooth = true } = {}) {
+  const next = Math.min(MEMORY_LIMIT_MAX, Math.max(0, Math.round(Number(value) || 0)));
+  dom.fieldMemoryLimit.value = String(next);
+  syncMemoryLimitPresets();
+  if (!smooth) return;
+  dom.fieldMemoryLimit.classList.remove('pop');
+  void dom.fieldMemoryLimit.offsetWidth;
+  dom.fieldMemoryLimit.classList.add('pop');
+}
+
 function openProjectDialog(id = null) {
   state.editingId = id;
   state.idTouched = Boolean(id);
@@ -1417,6 +1449,7 @@ function openProjectDialog(id = null) {
     dom.fieldScript.value = definition.script;
     dom.fieldCwd.value = definition.cwd;
     dom.fieldLocalPath.value = definition.cwd === '.' ? '' : definition.cwd;
+    setMemoryLimit(definition.memoryLimitMB ?? 512, { smooth: false });
   } else {
     dom.projectDialogTitle.textContent = t('dialog.newTitle');
     dom.fieldName.value = '';
@@ -1424,6 +1457,7 @@ function openProjectDialog(id = null) {
     dom.fieldScript.value = 'index.js';
     dom.fieldCwd.value = '.';
     dom.fieldLocalPath.value = '';
+    setMemoryLimit(512, { smooth: false });
   }
 
   if (dom.projectDialogIcon) {
@@ -1448,6 +1482,15 @@ async function submitProjectForm(event) {
     let id = dom.fieldId.value.trim().toLowerCase();
     const script = dom.fieldScript.value.trim();
     const cwd = dom.fieldCwd.value.trim() || '.';
+    const memoryRaw = dom.fieldMemoryLimit.value.trim();
+    const memoryLimitMB = memoryRaw === '' ? 512 : Number(memoryRaw);
+    if (
+      !Number.isInteger(memoryLimitMB) ||
+      memoryLimitMB < 0 ||
+      memoryLimitMB > 1048576
+    ) {
+      throw new Error(t('dialog.errorMemoryLimit'));
+    }
     if (!name) throw new Error(t('dialog.errorName'));
     if (!script) throw new Error(t('dialog.errorScript'));
     if (!state.editingId) {
@@ -1464,6 +1507,7 @@ async function submitProjectForm(event) {
       id: state.editingId || id,
       script,
       cwd,
+      memoryLimitMB,
       args: existing?.args || [],
       env: existing?.env || {},
       autoStart: existing ? Boolean(existing.autoStart) : state.uploadedIndex,
@@ -2542,6 +2586,26 @@ function bindEvents() {
   dom.closeProjectDialogBtn.addEventListener('click', closeProjectDialog);
   dom.projectCancelBtn.addEventListener('click', closeProjectDialog);
   dom.projectForm.addEventListener('submit', submitProjectForm);
+
+  dom.memoryLimitMinus.addEventListener('click', () => {
+    setMemoryLimit(memoryLimitValue() - MEMORY_LIMIT_STEP);
+  });
+  dom.memoryLimitPlus.addEventListener('click', () => {
+    setMemoryLimit(memoryLimitValue() + MEMORY_LIMIT_STEP);
+  });
+  dom.fieldMemoryLimit.addEventListener('input', syncMemoryLimitPresets);
+  dom.fieldMemoryLimit.addEventListener('blur', () => {
+    if (dom.fieldMemoryLimit.value.trim() === '') {
+      setMemoryLimit(0, { smooth: false });
+    } else {
+      setMemoryLimit(memoryLimitValue());
+    }
+  });
+  for (const preset of dom.memoryPresets) {
+    preset.addEventListener('click', () => {
+      setMemoryLimit(Number(preset.dataset.memoryPreset));
+    });
+  }
 
   dom.fieldName.addEventListener('input', () => {
     if (state.editingId || state.idTouched) return;
