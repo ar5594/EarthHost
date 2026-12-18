@@ -31,6 +31,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.22.0",
     "pidtree": "^1.0.0",
     "pidusage": "^4.1.0",
     "ws": "^8.18.0"

@@ -1,0 +1,10 @@
+{
+  "server": { "host": "127.0.0.1", "port": 3790, "password": "" },
+  "monitor": { "intervalMs": 2500, "treeRefreshMs": 10000 },
+  "logs": { "directory": "logs-demo", "maxFileSizeMB": 5, "maxFiles": 4, "maxDays": 14, "tailLines": 1000 },
+  "projects": [
+    { "id": "website-demo", "name": "Website Demo", "script": "index.js", "cwd": "examples/website", "autoStart": true },
+    { "id": "worker-demo", "name": "Worker Demo", "script": "index.js", "cwd": "examples/worker", "autoStart": true },
+    { "id": "unstable-demo", "name": "Unstable Demo", "script": "index.js", "cwd": "examples/unstable", "autoStart": false }
+  ]
+}
