@@ -169,10 +169,12 @@ The only optional outbound feature is opt-in request tracing (see
 | ![EarthHost dashboard in light theme](docs/screenshots/dashboard-light.png) | ![System Center panel](docs/screenshots/system-center.png) |
 
 > The System Center screenshot shows the redesigned drawer: status banner, four metric
-> tiles, the "needs attention" cards and the collapsible sections. A refreshed capture
-> of the light theme is recommended after UI changes.
+> tiles, the "needs attention" cards and the collapsible sections. The New project
+> screenshot shows the folder path autocomplete with up to four suggestions.
 
 ![Add project dialog with the memory limit control](docs/screenshots/add-project.png)
+
+![New project dialog with folder path suggestions](docs/screenshots/new-project-paths.png)
 
 ### Demo GIF
 
