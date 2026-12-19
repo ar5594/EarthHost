@@ -110,7 +110,8 @@ The only optional outbound feature is opt-in request tracing (see
 - Upload a single `.js`, `.mjs`, `.cjs` or `.py` file (up to 5 MB).
 - Upload a project folder (up to 80 files, 15 MB) into `uploads/<name>-<hash>/`.
 - Run an existing folder on your PC with entry-file detection (`index.js` / `index.mjs` / `index.cjs` / `index.py`,
-  or `package.json` → `main`).
+  or `package.json` → `main`). The path field autocompletes from your recent folders and
+  shows up to 4 suggestions at a time with scrolling.
 - Choose the runtime per project: `node` (default) or `python` (Python 3, found via `py -3` or `python` on PATH).
 
 ### Desktop experience (optional)
@@ -121,14 +122,38 @@ The only optional outbound feature is opt-in request tracing (see
 
 ### System Center
 - Panel section powered by `GET /api/system` with runtime information, server flags,
-  project counts, recent events and security warnings.
-- Warnings cover missing password (`NO_PASSWORD`), network exposure (`NETWORK_EXPOSED`),
-  crashed projects (`PROJECT_CRASHED`), active alerts, allowed hosts and more.
-- One-click copy of a diagnostic report that never includes passwords or tokens.
+  project counts, recent events and security warnings. The panel was redesigned as a
+  440px drawer that opens over the UI without horizontal scrolling.
+- **Status banner** at the top: green "All systems running", orange "N alerts", or red
+  "Issue needs attention", with the reason that caused it.
+- **Four metric tiles** in a 2×2 grid: CPU, memory, panel memory and projects, each with
+  a progress bar and a status icon. Thresholds: memory ≥85% warning / ≥95% critical,
+  CPU ≥80% warning / ≥95% critical.
+- **"Needs attention"** list: cards with a severity icon, a bold one-line title, a short
+  description and action buttons (critical first, then warnings). Shows a green
+  "No issues right now" line when empty. The System Center button and the shield icon in
+  the header carry a badge with the total number of attention items ("9+" over 9).
+- **Five collapsible sections** (Security, Services, Logs & diagnostics, App info, About
+  EarthHost), closed by default and remembered while the panel is open. Each section has
+  a status dot and a one-line summary.
+- **Footer**: copy the diagnostic report (includes overall status, alerts and all five
+  sections; never passwords or tokens) plus a "Last update HH:MM:SS" stamp.
+- **Live data**: auto-refresh every 10 seconds without flicker or scroll jumps; smooth
+  120–200ms transitions for show/hide and section open/close.
+- **Detail notes**: WebSocket rows are merged into a single "Live connection: connected"
+  line, the version is shown once, technical values are isolated for correct RTL display,
+  and long values are truncated with an ellipsis and a tooltip.
+- Warnings cover missing password (`NO_PASSWORD`, shown as a warning, not critical),
+  network exposure (`NETWORK_EXPOSED`), crashed projects (`PROJECT_CRASHED`), active
+  alerts, allowed hosts, running from any folder and more.
 
 ### Interface
 - Arabic and English UI with RTL/LTR support, dark and light themes.
 - Bundled fonts (IBM Plex Sans Arabic, JetBrains Mono) and Lottie stickers.
+- **Cursor glow**: a soft light follows the pointer above all panels (z-index 65). It uses
+  a 280px blurred main circle and a 380px halo, with `screen` blend in dark theme and
+  `multiply` blend in light theme. It stays on top of the System Center drawer and its
+  backdrop.
 
 ---
 
@@ -142,6 +167,10 @@ The only optional outbound feature is opt-in request tracing (see
 | Light theme | System Center |
 | --- | --- |
 | ![EarthHost dashboard in light theme](docs/screenshots/dashboard-light.png) | ![System Center panel](docs/screenshots/system-center.png) |
+
+> The System Center screenshot shows the redesigned drawer: status banner, four metric
+> tiles, the "needs attention" cards and the collapsible sections. A refreshed capture
+> of the light theme is recommended after UI changes.
 
 ![Add project dialog with the memory limit control](docs/screenshots/add-project.png)
 
