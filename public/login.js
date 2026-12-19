@@ -1,9 +1,15 @@
+import { initCursorGlow } from '/assets/cursor-glow.js';
+
 const form = document.getElementById('loginForm');
 const password = document.getElementById('password');
 const error = document.getElementById('loginError');
 const button = document.getElementById('loginBtn');
 const buttonLabel = button.querySelector('span');
 const t = (key, params) => window.HostI18n.t(key, params);
+
+// Keep the browser password manager and autofill popups away.
+password.addEventListener('focus', () => password.removeAttribute('readonly'));
+password.addEventListener('blur', () => password.setAttribute('readonly', ''));
 
 function showError(message, key) {
   error.textContent = message;
@@ -16,6 +22,8 @@ function loginError(key) {
   failure.i18nKey = key;
   return failure;
 }
+
+initCursorGlow();
 
 window.HostI18n.onChange(() => {
   if (!error.hidden && error.dataset.i18nKey) {

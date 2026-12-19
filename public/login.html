@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b0b0d" id="themeColorMeta">
+  <meta name="theme-color" content="#060b0a" id="themeColorMeta">
   <title>EarthHost</title>
   <link rel="icon" href="/favicon.png" type="image/png">
   <script src="/theme-init.js"></script>
@@ -17,6 +17,11 @@
     <symbol id="i-log-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></symbol>
     <symbol id="i-shield-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
   </svg>
+
+  <div class="cursor-glow" id="cursorGlow" aria-hidden="true">
+    <span class="cursor-glow-circle cursor-glow-main" id="cursorGlowMain"></span>
+    <span class="cursor-glow-circle cursor-glow-halo" id="cursorGlowHalo"></span>
+  </div>
 
   <main class="login-shell">
     <section class="login-card">
@@ -32,7 +37,7 @@
             <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
             <span data-i18n="login.password">كلمة المرور</span>
           </span>
-          <input id="password" name="password" type="password" autocomplete="current-password" autofocus required dir="ltr">
+          <input id="password" name="password" type="password" autocomplete="off" readonly required dir="ltr">
         </label>
         <p class="form-error" id="loginError" hidden></p>
         <button class="btn btn-primary btn-block" id="loginBtn" type="submit">

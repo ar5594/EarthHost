@@ -4,11 +4,11 @@
 
 # EarthHost
 
-**A local, offline control panel for Node.js background projects on Windows.**
+**A local, offline control panel for Node.js and Python 3 background projects on Windows.**
 
-Start, monitor and manage Node.js processes from a modern WebView2 desktop window or your browser — no cloud, no accounts, no telemetry.
+Start, monitor and manage Node.js and Python 3 processes from a modern WebView2 desktop window or your browser — no cloud, no accounts, no telemetry.
 
-<p dir="rtl">لوحة تحكم محلية لإدارة مشاريع Node.js في الخلفية على Windows، بواجهة عربية وإنجليزية.</p>
+<p dir="rtl">لوحة تحكم محلية لإدارة مشاريع Node.js و Python 3 في الخلفية على Windows، بواجهة عربية وإنجليزية.</p>
 
 [![Version](https://img.shields.io/badge/version-1.0.0-2fbf71?style=flat-square)](package.json)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-3c873a?style=flat-square&logo=node.js&logoColor=white)](package.json)
@@ -74,6 +74,7 @@ The only optional outbound feature is opt-in request tracing (see
 - 📊 **Live metrics** — per-project CPU and RAM for the whole process tree, with smooth sparklines.
 - 📜 **Real-time logs** — stdout, stderr and panel messages in one view with search and filters.
 - 🧠 **Per-project memory limit** — each Node.js process starts with `--max-old-space-size`, editable from the UI.
+- 🐍 **Node.js and Python 3** — pick the runtime in the project dialog; Python runs with `-u` so logs stream live.
 - 🛑 **Concurrency limit** — cap how many projects run at once (default `5`).
 - 🔒 **Hardened local API** — session cookies, Origin and Host checks, safe uploads, system folder protection.
 - 🖥️ **Desktop wrapper** — optional WebView2 window, tray icon, Windows error toasts and autostart.
@@ -106,10 +107,11 @@ The only optional outbound feature is opt-in request tracing (see
 
 ### Adding projects
 - Add, edit and delete projects from the UI.
-- Upload a single `.js`, `.mjs` or `.cjs` file (up to 5 MB).
+- Upload a single `.js`, `.mjs`, `.cjs` or `.py` file (up to 5 MB).
 - Upload a project folder (up to 80 files, 15 MB) into `uploads/<name>-<hash>/`.
-- Run an existing folder on your PC with entry-file detection (`index.js` / `index.mjs` / `index.cjs`,
+- Run an existing folder on your PC with entry-file detection (`index.js` / `index.mjs` / `index.cjs` / `index.py`,
   or `package.json` → `main`).
+- Choose the runtime per project: `node` (default) or `python` (Python 3, found via `py -3` or `python` on PATH).
 
 ### Desktop experience (optional)
 - `NodeHostPanel.exe` runs the panel in a WebView2 window.
@@ -294,9 +296,10 @@ automatically the next time the file is saved.
 | --- | --- | --- |
 | `id` | Unique ID: lowercase letters, digits, `-` and `_` | generated from `name` |
 | `name` | Display name | required |
-| `script` | Entry file, e.g. `index.js` | required |
+| `runtime` | Runtime: `node` or `python` (Python 3) | `node` |
+| `script` | Entry file, e.g. `index.js` or `app.py` | required |
 | `cwd` | Working directory. Relative paths resolve from the panel folder | `.` |
-| `memoryLimitMB` | Node.js heap limit passed as `--max-old-space-size`. `0` = no limit | `512` |
+| `memoryLimitMB` | Node.js heap limit passed as `--max-old-space-size`. `0` = no limit. Ignored for Python | `512` |
 | `args` | Command-line arguments passed to the script (max 200) | `[]` |
 | `env` | Extra environment variables (valid `KEY=VALUE` names only) | `{}` |
 | `autoStart` | Start automatically when the manager starts | `false` |
@@ -347,7 +350,8 @@ A complete starter file with three demo projects lives in
 ### Hard memory limit per project
 
 Every Node.js project is started with `--max-old-space-size=<memoryLimitMB>` when the
-limit is greater than `0`. This caps the V8 heap of that process.
+limit is greater than `0`. This caps the V8 heap of that process. Python projects ignore
+this field; the dialog hides it when the runtime is Python.
 
 - **Default:** `512` MB for every project, including projects loaded from older configs.
 - **Per project:** set `memoryLimitMB` in `config.json`, the API, or the project dialog.

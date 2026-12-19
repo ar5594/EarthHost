@@ -23,6 +23,7 @@
     {
       "id": "website-demo",
       "name": "Website Demo",
+      "runtime": "node",
       "script": "index.js",
       "cwd": "./examples/website",
       "memoryLimitMB": 512,
@@ -46,6 +47,7 @@
     {
       "id": "worker-demo",
       "name": "Worker Demo",
+      "runtime": "node",
       "script": "index.js",
       "cwd": "./examples/worker",
       "memoryLimitMB": 512,
@@ -69,6 +71,7 @@
     {
       "id": "unstable-demo",
       "name": "Unstable Demo",
+      "runtime": "node",
       "script": "index.js",
       "cwd": "./examples/unstable",
       "memoryLimitMB": 512,

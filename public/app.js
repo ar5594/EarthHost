@@ -1,3 +1,5 @@
+import { initCursorGlow } from '/assets/cursor-glow.js';
+
 const $ = (id) => document.getElementById(id);
 const t = (key, params) => window.HostI18n.t(key, params);
 
@@ -98,6 +100,13 @@ const dom = {
   folderFileInput: $('folderFileInput'),
   pickLocalFolderBtn: $('pickLocalFolderBtn'),
   fieldLocalPath: $('fieldLocalPath'),
+  localPathSuggest: $('localPathSuggest'),
+  fieldRuntime: $('fieldRuntime'),
+  runtimeSelect: $('runtimeSelect'),
+  runtimeButton: $('runtimeButton'),
+  runtimeLabel: $('runtimeLabel'),
+  runtimeMenu: $('runtimeMenu'),
+  memoryLimitField: $('memoryLimitField'),
   fieldMemoryLimit: $('fieldMemoryLimit'),
   memoryLimitMinus: $('memoryLimitMinus'),
   memoryLimitPlus: $('memoryLimitPlus'),
@@ -122,6 +131,7 @@ const dom = {
   shutdownCancelX: $('shutdownCancelX'),
   sysCenterBtn: $('sysCenterBtn'),
   sysCenterBadge: $('sysCenterBadge'),
+  sysTitleBadge: $('sysTitleBadge'),
   sysCenterBackdrop: $('sysCenterBackdrop'),
   sysCenterPanel: $('sysCenterPanel'),
   sysCenterBody: $('sysCenterBody'),
@@ -161,6 +171,8 @@ const state = {
   system: null,
   systemUpdatedAt: 0,
   systemOpen: false,
+  projectSort: null,
+  systemSections: { security: false, services: false, diagnostics: false, app: false, about: false },
   systemError: false,
   systemRefreshTimer: null,
   systemInterval: null,
@@ -637,7 +649,7 @@ function applyTheme(theme) {
     // Ignore storage failures.
   }
   if (dom.themeColorMeta) {
-    dom.themeColorMeta.setAttribute('content', next === 'light' ? '#e8f3fb' : '#041526');
+    dom.themeColorMeta.setAttribute('content', next === 'light' ? '#eefaf4' : '#060b0a');
   }
 }
 
@@ -800,18 +812,18 @@ function buildSidebarItem(project) {
 
   const actions = element('div', 'project-item-actions');
   const actionDefs = [
-    ['start', 'i-play-fill', 'actions.start', true],
-    ['stop', 'i-stop-fill', 'actions.stop', true],
-    ['restart', 'i-restart', 'actions.restart', false]
+    ['start', 'i-play-fill', 'row.start', 'btn btn-sm btn-primary mini-action', 'icon icon-fill'],
+    ['stop', 'i-stop-fill', 'row.stop', 'btn btn-sm btn-primary mini-action', 'icon icon-fill'],
+    ['restart', 'i-restart', 'row.restart', 'icon-btn mini-action', 'icon']
   ];
-  for (const [action, icon, labelKey, filled] of actionDefs) {
-    const button = element('button', 'mini-action');
+  for (const [action, icon, labelKey, className, iconClass] of actionDefs) {
+    const button = element('button', className);
     const label = t(labelKey);
     button.type = 'button';
     button.dataset.action = action;
     button.title = label;
     button.setAttribute('aria-label', label);
-    button.innerHTML = `<svg class="icon${filled ? ' icon-fill' : ''}"><use href="#${icon}"></use></svg>`;
+    button.innerHTML = `<svg class="${iconClass}" aria-hidden="true"><use href="#${icon}"></use></svg>`;
     actions.append(button);
   }
 
@@ -824,12 +836,16 @@ function updateSidebarItem(item, project) {
   item.dataset.status = project.status;
   item.classList.toggle('active', project.id === state.selectedId);
 
+  const busy = state.busyProjects.has(project.id);
+  item.dataset.busy = busy ? 'true' : 'false';
+
   const dot = item.querySelector('[data-role="dot"]');
-  dot.className = `status-dot ${project.status}`;
-  item.querySelector('[data-role="name"]').textContent = project.name;
+  dot.className = `status-dot ${busy ? 'starting' : project.status}`;
+  const name = item.querySelector('[data-role="name"]');
+  name.textContent = project.name;
+  name.title = project.name;
 
   const meta = item.querySelector('[data-role="meta"]');
-  const busy = state.busyProjects.has(project.id);
   const cpu = (project.metrics?.cpu || 0).toFixed(1);
   const memory = formatMemoryShort(project.metrics?.memoryMB || 0);
   const exitCode = project.lastExit?.code ?? project.lastExit?.signal;
@@ -846,15 +862,16 @@ function updateSidebarItem(item, project) {
   } else {
     meta.textContent = '—';
   }
+  meta.title = meta.textContent || '';
 
   const startBtn = item.querySelector('[data-action="start"]');
   const stopBtn = item.querySelector('[data-action="stop"]');
   const restartBtn = item.querySelector('[data-action="restart"]');
 
   const actionLabelKeys = {
-    start: 'actions.start',
-    stop: 'actions.stop',
-    restart: 'actions.restart'
+    start: 'row.start',
+    stop: 'row.stop',
+    restart: 'row.restart'
   };
   for (const button of [startBtn, stopBtn, restartBtn]) {
     const label = t(actionLabelKeys[button.dataset.action]);
@@ -868,11 +885,20 @@ function updateSidebarItem(item, project) {
     busy ||
     project.status === 'stopped' ||
     (project.status === 'crashed' && !project.nextRestartAt);
-  restartBtn.disabled = busy || project.status === 'stopping';
+  const canRestart =
+    project.status === 'running' ||
+    project.status === 'starting' ||
+    (project.status === 'crashed' && !!project.nextRestartAt);
+  restartBtn.disabled = busy || !canRestart;
 }
 
 function renderSidebar() {
   const projects = [...state.projects.values()];
+  if (state.projectSort === 'memory') {
+    projects.sort((a, b) => (Number(b.metrics?.memoryMB) || 0) - (Number(a.metrics?.memoryMB) || 0));
+  } else if (state.projectSort === 'cpu') {
+    projects.sort((a, b) => (Number(b.metrics?.cpu) || 0) - (Number(a.metrics?.cpu) || 0));
+  }
   dom.projectCount.textContent = String(projects.length);
   dom.runningCount.textContent = String(
     projects.filter((project) => project.status === 'running' || project.status === 'starting').length
@@ -1426,6 +1452,203 @@ function setMemoryLimit(value, { smooth = true } = {}) {
   dom.fieldMemoryLimit.classList.add('pop');
 }
 
+function currentRuntime() {
+  return dom.fieldRuntime && dom.fieldRuntime.value === 'python' ? 'python' : 'node';
+}
+
+function runtimeMenuItems() {
+  return dom.runtimeMenu ? [...dom.runtimeMenu.querySelectorAll('[data-runtime]')] : [];
+}
+
+function closeRuntimeMenu() {
+  if (!dom.runtimeMenu || dom.runtimeMenu.hidden) return;
+  dom.runtimeMenu.hidden = true;
+  dom.runtimeButton.setAttribute('aria-expanded', 'false');
+  runtimeMenuIndex = -1;
+}
+
+function highlightRuntimeItem() {
+  runtimeMenuItems().forEach((item, index) => {
+    item.classList.toggle('active', index === runtimeMenuIndex);
+  });
+}
+
+function openRuntimeMenu() {
+  if (!dom.runtimeMenu) return;
+  const items = runtimeMenuItems();
+  runtimeMenuIndex = Math.max(0, items.findIndex((item) => item.dataset.runtime === currentRuntime()));
+  dom.runtimeMenu.hidden = false;
+  dom.runtimeButton.setAttribute('aria-expanded', 'true');
+  highlightRuntimeItem();
+}
+
+function chooseRuntime(value) {
+  dom.fieldRuntime.value = value === 'python' ? 'python' : 'node';
+  dom.fieldRuntime.dispatchEvent(new Event('change', { bubbles: true }));
+  closeRuntimeMenu();
+  dom.runtimeButton.focus();
+}
+
+let runtimeMenuIndex = -1;
+
+function syncRuntimeUI() {
+  const runtime = currentRuntime();
+  const python = runtime === 'python';
+  if (dom.runtimeLabel) {
+    dom.runtimeLabel.textContent = t(python ? 'dialog.runtimePython' : 'dialog.runtimeNode');
+  }
+  for (const item of runtimeMenuItems()) {
+    const selected = item.dataset.runtime === runtime;
+    item.classList.toggle('selected', selected);
+    item.setAttribute('aria-selected', String(selected));
+  }
+  dom.fieldScript.placeholder = python ? 'index.py' : 'index.js';
+  const script = dom.fieldScript.value.trim();
+  // Swap the default entry file when the runtime changes, but keep custom names.
+  if (python && (!script || script === 'index.js')) dom.fieldScript.value = 'index.py';
+  else if (!python && script === 'index.py') dom.fieldScript.value = 'index.js';
+  if (dom.memoryLimitField) dom.memoryLimitField.style.display = python ? 'none' : '';
+}
+
+// Recent folders typed in the dialogs, saved in localStorage.
+const RECENT_PATHS_KEY = 'node-host-panel:recent-paths';
+
+function readRecentPaths() {
+  try {
+    const list = JSON.parse(readStorage(RECENT_PATHS_KEY) || '[]');
+    return Array.isArray(list) ? list.filter((value) => typeof value === 'string' && value) : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberPath(value) {
+  const clean = String(value || '').trim().replace(/^"|"$/g, '');
+  if (!clean || clean === '.') return;
+  const list = [clean, ...readRecentPaths().filter((item) => item.toLowerCase() !== clean.toLowerCase())].slice(0, 8);
+  writeStorage(RECENT_PATHS_KEY, JSON.stringify(list));
+}
+
+function isAbsoluteFolder(value) {
+  return /^[A-Za-z]:[\\/]|^\\\\|^\//.test(value);
+}
+
+function localPathChoices(query) {
+  const needle = String(query || '').trim().replace(/^"|"$/g, '').toLowerCase();
+  const seen = new Set();
+  const list = [];
+  const sources = [
+    ...readRecentPaths(),
+    ...Array.from(state.definitions.values()).map((definition) => definition.cwd)
+  ];
+  for (const source of sources) {
+    const clean = String(source || '').trim();
+    if (!clean || clean === '.' || !isAbsoluteFolder(clean)) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    if (needle && !key.includes(needle)) continue;
+    seen.add(key);
+    list.push(clean);
+    if (list.length >= 20) break;
+  }
+  return list;
+}
+
+// Custom folder suggestions in the panel style. The native browser popup is
+// blocked by the readonly guard that is removed on focus.
+function attachPathSuggest(input, menu, onPick) {
+  let items = [];
+  let activeIndex = -1;
+
+  const close = () => {
+    if (!menu || menu.hidden) return;
+    menu.hidden = true;
+    activeIndex = -1;
+    input.setAttribute('aria-expanded', 'false');
+  };
+
+  const highlight = () => {
+    [...menu.children].forEach((child, index) => {
+      child.classList.toggle('active', index === activeIndex);
+    });
+  };
+
+  const pick = (value) => {
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    close();
+    rememberPath(value);
+    if (onPick) onPick(value);
+  };
+
+  const open = () => {
+    if (!menu) return;
+    items = localPathChoices(input.value);
+    activeIndex = -1;
+    menu.innerHTML = '';
+    if (items.length === 0) {
+      close();
+      return;
+    }
+    for (const value of items) {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'path-suggest-item';
+      item.setAttribute('role', 'option');
+      item.dataset.path = value;
+      item.title = value;
+      item.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg><span></span>';
+      item.querySelector('span').textContent = value;
+      menu.append(item);
+    }
+    menu.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+  };
+
+  input.addEventListener('focus', () => input.removeAttribute('readonly'));
+  input.addEventListener('blur', () => {
+    input.setAttribute('readonly', '');
+    setTimeout(close, 100);
+  });
+  input.addEventListener('focus', open);
+  input.addEventListener('input', open);
+  input.addEventListener('keydown', (event) => {
+    if (menu.hidden) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        open();
+      }
+      return;
+    }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      activeIndex = (activeIndex + 1) % items.length;
+      highlight();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      activeIndex = activeIndex <= 0 ? items.length - 1 : activeIndex - 1;
+      highlight();
+    } else if (event.key === 'Enter' && activeIndex >= 0) {
+      event.preventDefault();
+      pick(items[activeIndex]);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    }
+  });
+  menu.addEventListener('mousedown', (event) => event.preventDefault());
+  menu.addEventListener('click', (event) => {
+    const item = event.target.closest('.path-suggest-item');
+    if (!item) return;
+    pick(item.dataset.path);
+  });
+
+  return { close };
+}
+
+let localPathSuggest = null;
+
 function openProjectDialog(id = null) {
   state.editingId = id;
   state.idTouched = Boolean(id);
@@ -1446,6 +1669,7 @@ function openProjectDialog(id = null) {
     dom.projectDialogTitle.textContent = t('dialog.editTitle', { name: project?.name || definition.name });
     dom.fieldName.value = definition.name;
     dom.fieldId.value = definition.id;
+    dom.fieldRuntime.value = definition.runtime === 'python' ? 'python' : 'node';
     dom.fieldScript.value = definition.script;
     dom.fieldCwd.value = definition.cwd;
     dom.fieldLocalPath.value = definition.cwd === '.' ? '' : definition.cwd;
@@ -1454,11 +1678,14 @@ function openProjectDialog(id = null) {
     dom.projectDialogTitle.textContent = t('dialog.newTitle');
     dom.fieldName.value = '';
     dom.fieldId.value = '';
+    dom.fieldRuntime.value = 'node';
     dom.fieldScript.value = 'index.js';
     dom.fieldCwd.value = '.';
     dom.fieldLocalPath.value = '';
     setMemoryLimit(512, { smooth: false });
   }
+  if (localPathSuggest) localPathSuggest.close();
+  syncRuntimeUI();
 
   if (dom.projectDialogIcon) {
     dom.projectDialogIcon.setAttribute('href', id ? '#i-pencil' : '#i-add-project');
@@ -1469,6 +1696,8 @@ function openProjectDialog(id = null) {
 }
 
 function closeProjectDialog() {
+  if (localPathSuggest) localPathSuggest.close();
+  closeRuntimeMenu();
   if (dom.projectDialog.open) dom.projectDialog.close();
   state.editingId = null;
 }
@@ -1505,6 +1734,7 @@ async function submitProjectForm(event) {
     const payload = {
       name,
       id: state.editingId || id,
+      runtime: currentRuntime(),
       script,
       cwd,
       memoryLimitMB,
@@ -1555,6 +1785,7 @@ async function submitProjectForm(event) {
       }
     }
 
+    rememberPath(cwd);
     closeProjectDialog();
     if (targetId) selectProject(targetId, true);
     renderSidebar();
@@ -1598,15 +1829,18 @@ function applyUpload(result) {
   dom.fieldScript.value = result.file;
   dom.fieldCwd.value = result.cwd;
   dom.fieldLocalPath.value = '';
+  const runtime = result.runtime === 'python' || /\.py$/i.test(fileName) ? 'python' : 'node';
+  dom.fieldRuntime.value = runtime;
+  syncRuntimeUI();
   if (!dom.fieldName.value.trim()) {
-    dom.fieldName.value = fileName.replace(/\.(c|m)?js$/i, '');
+    dom.fieldName.value = fileName.replace(SCRIPT_NAME_EXT, '');
   }
   if (!state.editingId && !state.idTouched) {
     const slug = slugify(dom.fieldName.value);
     if (slug) dom.fieldId.value = slug;
   }
 
-  const isIndex = /^index\.(c|m)?js$/i.test(fileName);
+  const isIndex = /^index\.(?:(?:c|m)?js|py)$/i.test(fileName);
   state.uploadedIndex = isIndex;
   return isIndex;
 }
@@ -1624,7 +1858,12 @@ function applyLocalFolder(folder, syncInput = true) {
     if (slug) dom.fieldId.value = slug;
   }
   if (!dom.fieldScript.value.trim()) dom.fieldScript.value = 'index.js';
-  state.uploadedIndex = /^index\.(c|m)?js$/i.test(dom.fieldScript.value.trim());
+  const scriptValue = dom.fieldScript.value.trim();
+  if (/\.py$/i.test(scriptValue)) {
+    dom.fieldRuntime.value = 'python';
+    syncRuntimeUI();
+  }
+  state.uploadedIndex = /^index\.(?:(?:c|m)?js|py)$/i.test(scriptValue);
   dom.projectFormError.hidden = true;
   dom.scriptUploadHint.hidden = false;
   dom.scriptUploadHint.textContent = t('dialog.localFolderDone', { path: clean });
@@ -1644,6 +1883,7 @@ function handleHostMessage(event) {
 }
 
 const FOLDER_SKIP = /(^|\/)(node_modules|\.git|dist|build|\.next|\.cache|logs|uploads)(\/|$)/i;
+const SCRIPT_NAME_EXT = /\.(?:(?:c|m)?js|py)$/i;
 
 // Uploads a whole project folder, then uses its index file when there is one.
 async function uploadFolder(picked) {
@@ -1707,7 +1947,7 @@ async function uploadFiles(picked) {
     return;
   }
 
-  const scripts = list.filter((file) => /\.(c|m)?js$/i.test(file.name));
+  const scripts = list.filter((file) => SCRIPT_NAME_EXT.test(file.name));
   if (scripts.length === 0) {
     toast(t('dialog.uploadType'), 'error');
     return;
@@ -1724,7 +1964,7 @@ async function uploadFiles(picked) {
       payload.push({ path: file.name, data: await readFileBase64(file) });
     }
 
-    const rootName = scripts[0].name.replace(/\.(c|m)?js$/i, '') || 'project';
+    const rootName = scripts[0].name.replace(SCRIPT_NAME_EXT, '') || 'project';
     const result = await api('/api/uploads', {
       method: 'POST',
       body: JSON.stringify({ name: rootName, files: payload })
@@ -1753,7 +1993,7 @@ function showUploadError(error) {
 // Uploads one script and points the form at its folder.
 // An index file is marked for automatic start.
 async function uploadScript(file) {
-  if (!/\.(c|m)?js$/i.test(file.name)) {
+  if (!SCRIPT_NAME_EXT.test(file.name)) {
     toast(t('dialog.uploadType'), 'error');
     return;
   }
@@ -1839,6 +2079,7 @@ function closeConfirm(result) {
 function openRunPathDialog() {
   dom.runPathError.hidden = true;
   dom.runPathInput.value = '';
+  dom.runPathInput.setAttribute('readonly', '');
   dom.runPathDialog.showModal();
   setTimeout(() => dom.runPathInput.focus(), 30);
 }
@@ -1863,6 +2104,7 @@ async function submitRunPath(event) {
       method: 'POST',
       body: JSON.stringify({ path: value })
     });
+    rememberPath(value);
     if (data.project) state.definitions.set(data.project.id, data.project);
     if (data.state) state.projects.set(data.state.id, data.state);
     closeRunPathDialog();
@@ -1960,11 +2202,57 @@ function positionStreamPill(instant = false) {
 /* System Center                                                       */
 /* ------------------------------------------------------------------ */
 
-const SYS_LEVEL_ICONS = { info: 'i-info', warning: 'i-alert', critical: 'i-x-circle' };
+const SYS_LEVEL_ICONS = {
+  ok: 'i-check-circle',
+  warning: 'i-alert',
+  critical: 'i-octagon-alert'
+};
+const SYS_MEMORY_WARN = 85;
+const SYS_MEMORY_CRITICAL = 95;
+const SYS_CPU_WARN = 80;
+const SYS_CPU_CRITICAL = 95;
+
+function sysIcon(name, className = 'icon') {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', className);
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#${name}`);
+  svg.append(use);
+  return svg;
+}
+
+function sysTech(text) {
+  const node = element('bdi', 'sys-tech', text == null ? '' : String(text));
+  node.setAttribute('dir', 'ltr');
+  return node;
+}
 
 function formatBytesCompact(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 MB';
-  return formatMemory(bytes / (1024 * 1024));
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
+  return `${mb.toFixed(mb >= 100 ? 0 : 1)} MB`;
+}
+
+function memoryPair(usedBytes, totalBytes, percent) {
+  const usedMb = Math.max(0, Number(usedBytes) || 0) / (1024 * 1024);
+  const totalMb = Math.max(0, Number(totalBytes) || 0) / (1024 * 1024);
+  const value = Math.round(Number(percent) || 0);
+  if (totalMb >= 1024) {
+    return {
+      used: (usedMb / 1024).toFixed(1),
+      total: (totalMb / 1024).toFixed(1),
+      unit: 'GB',
+      percent: value
+    };
+  }
+  return {
+    used: usedMb.toFixed(usedMb >= 100 ? 0 : 1),
+    total: totalMb.toFixed(totalMb >= 100 ? 0 : 1),
+    unit: 'MB',
+    percent: value
+  };
 }
 
 function formatDateTime(timestamp) {
@@ -1978,15 +2266,246 @@ function systemWarnings(system) {
   return Array.isArray(system?.warnings) ? system.warnings : [];
 }
 
-function systemAlertCount(system) {
-  return systemWarnings(system).filter((warning) => warning.level === 'warning' || warning.level === 'critical').length;
+function systemSecurityState(system) {
+  const server = system?.server || {};
+  const warnings = systemWarnings(system);
+  const apiOpen = !server.passwordRequired;
+  const networkExposed = warnings.some((warning) => warning.code === 'NETWORK_EXPOSED');
+  const runFolderOpen =
+    warnings.some((warning) => warning.code === 'RUN_FOLDER_OPEN') || server.runFolderOpen === true;
+  const warningCount = (apiOpen ? 1 : 0) + (networkExposed ? 1 : 0) + (runFolderOpen ? 1 : 0);
+  return { apiOpen, networkExposed, runFolderOpen, warningCount };
+}
+
+function attentionItem(def) {
+  return {
+    key: def.key,
+    severity: def.severity === 'critical' ? 'critical' : 'warning',
+    title: def.title || '',
+    reason: def.reason || def.title || '',
+    desc: def.desc || '',
+    descKind: def.descKind || '',
+    descParams: def.descParams || null,
+    lines: def.lines || null,
+    time: Number.isFinite(def.time) ? def.time : null,
+    exitText: def.exitText || '',
+    weight: def.weight || 1,
+    actions: def.actions || []
+  };
+}
+
+function collectSystemAttention(system) {
+  const items = [];
+  if (!system) return items;
+  const projects = [...state.projects.values()];
+  const events = Array.isArray(system.events) ? system.events : [];
+  const sys = system.system || {};
+  const server = system.server || {};
+  const warnings = systemWarnings(system);
+  const security = systemSecurityState(system);
+
+  for (const project of projects) {
+    if (project.status !== 'crashed') continue;
+    const crashEvent = events
+      .slice()
+      .reverse()
+      .find((entry) => entry.kind === 'crash' && entry.projectId === project.id);
+    const exit = project.lastExit || {};
+    let exitText = '';
+    if (exit.signal) exitText = t('sys.attn.signal', { name: exit.signal });
+    else if (exit.code !== undefined && exit.code !== null) exitText = t('sys.attn.exit', { code: exit.code });
+    const name = project.name || project.id;
+    const crashTitle = t('sys.attn.crashTitle', { name });
+    items.push(
+      attentionItem({
+        key: `crash:${project.id}`,
+        severity: 'critical',
+        title: crashTitle,
+        reason: crashTitle,
+        desc: project.lastError || crashEvent?.message || t('sys.attn.crashDesc'),
+        time: crashEvent?.time || exit.at || null,
+        exitText,
+        actions: [
+          {
+            action: 'restart',
+            projectId: project.id,
+            label: t('sys.attn.restart'),
+            ariaLabel: t('sys.attn.restartAria', { name }),
+            primary: true,
+            icon: 'i-restart'
+          },
+          {
+            action: 'open-logs',
+            projectId: project.id,
+            label: t('sys.attn.viewLog'),
+            ariaLabel: t('sys.attn.viewLogAria', { name })
+          }
+        ]
+      })
+    );
+  }
+
+  for (const project of projects) {
+    if (project.status === 'crashed' || !(project.alert && project.alert.active)) continue;
+    const name = project.name || project.id;
+    items.push(
+      attentionItem({
+        key: `alert:${project.id}`,
+        severity: 'warning',
+        title: t('sys.attn.alertTitle', { name }),
+        reason: t('sys.attn.alertTitle', { name }),
+        desc: project.alert?.message || project.lastError || t('sys.attn.alertDesc'),
+        time: project.alert?.at || project.alert?.since || null,
+        actions: [
+          {
+            action: 'open-logs',
+            projectId: project.id,
+            label: t('sys.attn.viewLog'),
+            ariaLabel: t('sys.attn.viewLogAria', { name })
+          }
+        ]
+      })
+    );
+  }
+
+  const memory = sys.memory || {};
+  const memoryPercent = Number(memory.percent) || 0;
+  if (memoryPercent >= SYS_MEMORY_WARN) {
+    const pair = memoryPair(memory.usedBytes, memory.totalBytes, memoryPercent);
+    items.push(
+      attentionItem({
+        key: 'memory',
+        severity: memoryPercent >= SYS_MEMORY_CRITICAL ? 'critical' : 'warning',
+        title: t('sys.attn.ramTitle'),
+        reason: t('sys.attn.ramTitle'),
+        descKind: 'memory',
+        descParams: pair,
+        desc: t('sys.status.memoryDesc', pair),
+        actions: [
+          {
+            action: 'sort-projects',
+            sort: 'memory',
+            label: t('sys.attn.mostUsage'),
+            ariaLabel: t('sys.attn.mostUsageMemoryAria')
+          }
+        ]
+      })
+    );
+  }
+
+  const cpu = sys.cpu || {};
+  const cpuUsage = Number.isFinite(cpu.usagePercent) ? Number(cpu.usagePercent) : null;
+  if (cpuUsage !== null && cpuUsage >= SYS_CPU_WARN) {
+    items.push(
+      attentionItem({
+        key: 'cpu',
+        severity: cpuUsage >= SYS_CPU_CRITICAL ? 'critical' : 'warning',
+        title: t('sys.attn.cpuTitle'),
+        reason: t('sys.attn.cpuTitle'),
+        descKind: 'cpu',
+        descParams: { usage: cpuUsage },
+        desc: `${cpuUsage}% — ${t('sys.attn.cpuSlow')}`,
+        actions: [
+          {
+            action: 'sort-projects',
+            sort: 'cpu',
+            label: t('sys.attn.mostUsage'),
+            ariaLabel: t('sys.attn.mostUsageCpuAria')
+          }
+        ]
+      })
+    );
+  }
+
+  if (!server.passwordRequired) {
+    items.push(
+      attentionItem({
+        key: 'password',
+        severity: 'warning',
+        title: t('sys.attn.passwordTitle'),
+        reason: t('sys.attn.passwordTitle'),
+        desc: t('sys.attn.passwordDesc'),
+        actions: [
+          {
+            action: 'open-setting',
+            anchor: 'configuration-reference',
+            label: t('sys.attn.setPassword'),
+            ariaLabel: t('sys.attn.setPasswordAria'),
+            primary: true
+          }
+        ]
+      })
+    );
+  }
+
+  const networkWarning = warnings.find((warning) => warning.code === 'NETWORK_EXPOSED');
+  if (networkWarning) {
+    const host = networkWarning.host || server.host || '';
+    items.push(
+      attentionItem({
+        key: 'network',
+        severity: networkWarning.level === 'critical' ? 'critical' : 'warning',
+        title: t('sys.attn.networkTitle'),
+        reason: t('sys.attn.networkTitle'),
+        descKind: 'network',
+        descParams: { host },
+        desc: t('sys.attn.networkDesc', { host }),
+        actions: [
+          {
+            action: 'open-setting',
+            anchor: 'configuration-reference',
+            label: t('sys.attn.openSettings'),
+            ariaLabel: t('sys.attn.openSettingsAria')
+          }
+        ]
+      })
+    );
+  }
+
+  const securityLines = [];
+  if (security.apiOpen) securityLines.push({ key: 'api', text: t('sys.attn.apiOpen') });
+  if (security.runFolderOpen) securityLines.push({ key: 'folder', text: t('sys.attn.runFolderOpen') });
+  if (securityLines.length > 0) {
+    const count = securityLines.length;
+    const title = count > 1 ? t('sys.attn.securityMany', { count }) : t('sys.attn.securityOne');
+    items.push(
+      attentionItem({
+        key: 'security',
+        severity: 'warning',
+        title,
+        reason: title,
+        lines: securityLines,
+        desc: securityLines.map((line) => line.text).join(' '),
+        weight: count,
+        actions: [
+          {
+            action: 'open-setting',
+            anchor: 'configuration-reference',
+            label: t('sys.attn.openSettings'),
+            ariaLabel: t('sys.attn.openSettingsAria')
+          }
+        ]
+      })
+    );
+  }
+
+  return items.sort((a, b) => {
+    if (a.severity === b.severity) return 0;
+    return a.severity === 'critical' ? -1 : 1;
+  });
+}
+
+function systemAttentionCount(system) {
+  return collectSystemAttention(system).reduce((total, item) => total + (item.weight || 1), 0);
 }
 
 function updateSystemBadge() {
-  if (!dom.sysCenterBadge) return;
-  const count = systemAlertCount(state.system);
-  dom.sysCenterBadge.hidden = count === 0;
-  dom.sysCenterBadge.textContent = count > 9 ? '9+' : String(count);
+  const count = systemAttentionCount(state.system);
+  for (const badge of [dom.sysCenterBadge, dom.sysTitleBadge]) {
+    if (!badge) continue;
+    badge.hidden = count === 0;
+    badge.textContent = count > 9 ? '9+' : String(count);
+  }
 }
 
 function scheduleSystemRefresh(delay = 1200) {
@@ -2016,52 +2535,31 @@ async function loadSystemInfo(options = {}) {
   }
 }
 
-function sysSection(titleKey, iconId) {
-  const section = element('section', 'sys-section');
-  const head = element('h3', 'sys-section-title');
-  const icon = element('span', 'sys-section-icon');
-  icon.setAttribute('aria-hidden', 'true');
-  icon.innerHTML = `<svg class="icon"><use href="#${iconId}"></use></svg>`;
-  head.append(icon, element('span', '', t(titleKey)));
-  const body = element('div', 'sys-list');
-  section.append(head, body);
-  return { section, body };
-}
-
 function sysRow(label, value, options = {}) {
   const row = element('div', 'sys-row');
   const labelNode = element('span', 'sys-row-label', label);
+  labelNode.title = label;
   const classes = ['sys-row-value'];
-  if (options.mono) classes.push('sys-mono');
   if (options.tone) classes.push(`tone-${options.tone}`);
-  const valueNode = element('span', classes.join(' '), value);
+  if (options.mono) classes.push('sys-mono');
+  const valueNode = element('span', classes.join(' '));
+  if (options.mono) valueNode.setAttribute('dir', 'ltr');
+  if (value instanceof Node) {
+    valueNode.append(value);
+    if (options.title) valueNode.title = options.title;
+  } else {
+    const text = value == null ? '' : String(value);
+    valueNode.textContent = text;
+    valueNode.title = options.title || text;
+  }
   row.append(labelNode, valueNode);
   return row;
-}
-
-function sysMeter(percent) {
-  const meter = element('div', 'sys-meter');
-  const fill = element('span', 'sys-meter-fill');
-  const value = Math.max(0, Math.min(100, Number(percent) || 0));
-  fill.style.width = `${value}%`;
-  if (value >= 85) fill.classList.add('is-high');
-  meter.append(fill);
-  return meter;
-}
-
-function sysStatCard(label, value, percent, extra) {
-  const card = element('div', 'sys-stat');
-  const head = element('div', 'sys-stat-head');
-  head.append(element('span', 'sys-stat-label', label), element('span', 'sys-stat-value', value));
-  card.append(head);
-  if (Number.isFinite(percent)) card.append(sysMeter(percent));
-  if (extra) card.append(element('span', 'sys-stat-extra', extra));
-  return card;
 }
 
 function sysStatusRow(label, active, activeKey, inactiveKey) {
   const row = element('div', 'sys-row');
   const labelNode = element('span', 'sys-row-label', label);
+  labelNode.title = label;
   const valueNode = element('span', `sys-row-value sys-service ${active ? 'is-on' : 'is-off'}`);
   const dot = element('span', 'sys-dot');
   dot.setAttribute('aria-hidden', 'true');
@@ -2070,35 +2568,22 @@ function sysStatusRow(label, active, activeKey, inactiveKey) {
   return row;
 }
 
-function sysAlertCard(warning) {
-  const level = ['info', 'warning', 'critical'].includes(warning.level) ? warning.level : 'info';
-  const params = { name: warning.name || '', host: warning.host || '', count: warning.count ?? '' };
-  const card = element('div', `sys-alert sys-alert-${level}`);
-  const icon = element('span', 'sys-alert-icon');
-  icon.setAttribute('aria-hidden', 'true');
-  icon.innerHTML = `<svg class="icon"><use href="#${SYS_LEVEL_ICONS[level]}"></use></svg>`;
-  const content = element('div', 'sys-alert-content');
-  const head = element('div', 'sys-alert-head');
-  head.append(
-    element('span', 'sys-alert-title', t(`sys.warn.${warning.code}`, params)),
-    element('span', `sys-chip sys-chip-${level}`, t(`sys.level.${level}`))
-  );
-  content.append(head, element('p', 'sys-alert-desc', t(`sys.warn.${warning.code}.desc`, params)));
-  card.append(icon, content);
-  return card;
-}
-
 function sysEventRow(event) {
   const card = element('div', 'sys-event');
   const head = element('div', 'sys-event-head');
   const kindKey = `sys.diag.kind.${event.kind}`;
   const kindText = t(kindKey);
   const level = event.kind === 'crash' ? 'critical' : 'warning';
-  head.append(
-    element('span', `sys-chip sys-chip-${level}`, kindText === kindKey ? event.kind : kindText),
-    element('span', 'sys-event-title', event.title || event.projectId || 'EarthHost'),
-    element('span', 'sys-event-time sys-mono', event.time ? formatDateTime(event.time) : '')
-  );
+  const chip = element('span', `sys-chip sys-chip-${level}`, kindText === kindKey ? event.kind : kindText);
+  const title = element('span', 'sys-event-title', event.title || event.projectId || 'EarthHost');
+  title.title = title.textContent;
+  head.append(chip, title);
+  if (event.time) {
+    const time = element('span', 'sys-event-time sys-tech', formatLogTime(event.time));
+    time.setAttribute('dir', 'ltr');
+    time.title = formatDateTime(event.time);
+    head.append(time);
+  }
   card.append(head);
   if (event.message) card.append(element('p', 'sys-event-message', event.message));
   return card;
@@ -2112,199 +2597,652 @@ function sysLink(href, label) {
   return link;
 }
 
+function sysDocsUrl(anchor) {
+  const app = state.system?.app || {};
+  const base = String(app.readme || app.repository || 'https://github.com/ar5594/EarthHost').replace(/#.*$/, '');
+  return `${base}#${anchor || 'configuration-reference'}`;
+}
+
+function sysCopyChip(text) {
+  const chip = element('button', 'sys-copy-chip');
+  chip.type = 'button';
+  chip.dataset.sysCopy = text;
+  chip.title = `${text}\n${t('sys.fact.copyListen')}`;
+  chip.setAttribute('aria-label', `${t('sys.fact.copyListen')}: ${text}`);
+  const label = element('span', 'sys-copy-chip-text', text);
+  label.setAttribute('dir', 'ltr');
+  chip.append(sysIcon('i-copy', 'icon'), label);
+  return chip;
+}
+
+function sysListenValue(server) {
+  const wrap = element('span', 'sys-listen');
+  wrap.append(
+    element('span', '', t(server.localOnly ? 'sys.fact.listenLocal' : 'sys.fact.listenNetwork')),
+    document.createTextNode(' · '),
+    sysCopyChip(`${server.host || '127.0.0.1'}:${server.port || ''}`)
+  );
+  return wrap;
+}
+
+function sysStatTile(def) {
+  const card = element('div', `sys-stat is-${def.level}`);
+  card.dataset.key = def.key;
+  const head = element('div', 'sys-stat-head');
+  const label = element('span', 'sys-stat-label');
+  label.append(sysIcon(def.icon, 'icon'), element('span', '', def.label));
+  const status = element('span', 'sys-stat-status');
+  status.setAttribute('aria-hidden', 'true');
+  status.append(sysIcon(SYS_LEVEL_ICONS[def.level], 'icon'));
+  head.append(label, status);
+  const value = element('div', 'sys-stat-value', def.value);
+  value.title = def.value;
+  if (def.valueLtr) {
+    value.classList.add('sys-tech');
+    value.setAttribute('dir', 'ltr');
+  }
+  card.append(head, value);
+  if (Number.isFinite(def.percent)) {
+    const valuePercent = Math.max(0, Math.min(100, Number(def.percent) || 0));
+    const meter = element('div', 'sys-meter');
+    meter.setAttribute('role', 'progressbar');
+    meter.setAttribute('aria-label', def.label);
+    meter.setAttribute('aria-valuemin', '0');
+    meter.setAttribute('aria-valuemax', '100');
+    meter.setAttribute('aria-valuenow', String(Math.round(valuePercent)));
+    const fill = element('span', `sys-meter-fill is-${def.level}`);
+    fill.style.width = `${valuePercent}%`;
+    meter.append(fill);
+    card.append(meter);
+  }
+  if (def.extra) {
+    const extra = element('span', 'sys-stat-extra', def.extra);
+    extra.title = def.extra;
+    if (def.extraLtr) extra.setAttribute('dir', 'ltr');
+    card.append(extra);
+  }
+  return card;
+}
+
+function sysDescBlock(item) {
+  const wrap = element('div', 'sys-attn-desc-wrap');
+  if (item.lines && item.lines.length) {
+    for (const line of item.lines) wrap.append(element('p', 'sys-attn-desc', line.text));
+    return wrap;
+  }
+  const desc = element('p', 'sys-attn-desc');
+  if (item.descKind === 'memory' && item.descParams) {
+    const pair = item.descParams;
+    desc.append(
+      sysTech(pair.used),
+      document.createTextNode(` ${t('sys.attn.memOf')} `),
+      sysTech(`${pair.total} ${pair.unit} (${pair.percent}%)`),
+      document.createTextNode(` — ${t('sys.attn.memSlow')}`)
+    );
+  } else if (item.descKind === 'cpu' && item.descParams) {
+    desc.append(sysTech(`${item.descParams.usage}%`), document.createTextNode(` — ${t('sys.attn.cpuSlow')}`));
+  } else if (item.descKind === 'network' && item.descParams) {
+    desc.append(
+      document.createTextNode(t('sys.attn.networkPrefix')),
+      sysTech(item.descParams.host),
+      document.createTextNode(` ${t('sys.attn.networkSuffix')}`)
+    );
+  } else if (item.desc) {
+    desc.textContent = item.desc;
+  }
+  wrap.append(desc);
+  return wrap;
+}
+
+function sysActionButton(action) {
+  const className = `btn btn-sm sys-action-btn${action.primary ? ' btn-primary' : ''}`;
+  let node;
+  if (action.action === 'open-setting') {
+    node = element('a', className);
+    node.href = sysDocsUrl(action.anchor);
+    node.target = '_blank';
+    node.rel = 'noopener noreferrer';
+  } else {
+    node = element('button', className);
+    node.type = 'button';
+    node.dataset.sysAction = action.action;
+    if (action.projectId) node.dataset.projectId = action.projectId;
+    if (action.sort) node.dataset.sort = action.sort;
+  }
+  if (action.icon) node.append(sysIcon(action.icon, 'icon'));
+  node.append(element('span', '', action.label));
+  node.setAttribute('aria-label', action.ariaLabel || action.label);
+  node.title = action.ariaLabel || action.label;
+  return node;
+}
+
+function sysAttentionCard(item) {
+  const card = element('article', `sys-attn-card is-${item.severity}`);
+  card.dataset.key = `attn:${item.key}`;
+  const head = element('div', 'sys-attn-head');
+  const icon = element('span', 'sys-attn-icon');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.append(sysIcon(SYS_LEVEL_ICONS[item.severity], 'icon'));
+  const main = element('div', 'sys-attn-main');
+  const title = element('h4', 'sys-attn-title', item.title);
+  title.title = item.title;
+  main.append(title);
+  if (item.time || item.exitText) {
+    const meta = element('div', 'sys-attn-meta');
+    if (item.time) {
+      const time = element('span', 'sys-attn-time sys-tech', formatLogTime(item.time));
+      time.setAttribute('dir', 'ltr');
+      time.title = formatDateTime(item.time);
+      meta.append(time);
+    }
+    if (item.exitText) {
+      if (meta.childNodes.length) meta.append(document.createTextNode(' · '));
+      const exit = element('span', 'sys-attn-exit sys-tech', item.exitText);
+      exit.setAttribute('dir', 'ltr');
+      meta.append(exit);
+    }
+    main.append(meta);
+  }
+  main.append(sysDescBlock(item));
+  head.append(icon, main);
+  card.append(head);
+  if (item.actions && item.actions.length) {
+    const actions = element('div', 'sys-attn-actions');
+    for (const action of item.actions) actions.append(sysActionButton(action));
+    card.append(actions);
+  }
+  return card;
+}
+
+function sysAccordion(def) {
+  const open = Boolean(state.systemSections[def.key]);
+  const item = element('div', `sys-acc-item${open ? ' is-open' : ''}`);
+  item.dataset.key = `sec:${def.key}`;
+  const head = element('button', 'sys-acc-head');
+  head.type = 'button';
+  head.dataset.section = def.key;
+  head.id = `sys-sec-head-${def.key}`;
+  head.setAttribute('aria-expanded', open ? 'true' : 'false');
+  head.setAttribute('aria-controls', `sys-sec-${def.key}`);
+  const dot = element('span', `sys-dot is-${def.level}`);
+  dot.setAttribute('aria-hidden', 'true');
+  const title = element('span', 'sys-acc-title', def.title);
+  const summary = element('span', 'sys-acc-summary', def.summary);
+  summary.title = def.summary;
+  head.append(dot, title, summary, sysIcon('i-chevron-down', 'icon sys-acc-chevron'));
+  const panel = element('div', 'sys-acc-panel');
+  panel.id = `sys-sec-${def.key}`;
+  panel.setAttribute('role', 'region');
+  panel.setAttribute('aria-labelledby', head.id);
+  if (!open) panel.setAttribute('inert', '');
+  const inner = element('div', 'sys-acc-inner');
+  const content = element('div', 'sys-acc-content');
+  content.append(...def.content);
+  inner.append(content);
+  panel.append(inner);
+  item.append(head, panel);
+  return item;
+}
+
+function toggleSystemSection(key) {
+  if (!key || !dom.sysCenterBody) return;
+  state.systemSections[key] = !state.systemSections[key];
+  const item = dom.sysCenterBody.querySelector(`.sys-acc-item[data-key="sec:${key}"]`);
+  if (!item) return;
+  const open = Boolean(state.systemSections[key]);
+  item.classList.toggle('is-open', open);
+  const head = item.querySelector('.sys-acc-head');
+  if (head) head.setAttribute('aria-expanded', open ? 'true' : 'false');
+  const panel = item.querySelector('.sys-acc-panel');
+  if (panel) {
+    if (open) panel.removeAttribute('inert');
+    else panel.setAttribute('inert', '');
+  }
+}
+
+function animateSystemLeave(node) {
+  if (!(node instanceof HTMLElement)) return;
+  const height = node.offsetHeight;
+  node.style.height = `${height}px`;
+  node.style.overflow = 'hidden';
+  node.style.transition = 'height 0.16s ease, opacity 0.16s ease, margin 0.16s ease, padding 0.16s ease';
+  requestAnimationFrame(() => {
+    node.classList.add('is-leaving');
+    node.style.height = '0px';
+    node.style.opacity = '0';
+    node.style.marginTop = '0';
+    node.style.marginBottom = '0';
+    node.style.paddingTop = '0';
+    node.style.paddingBottom = '0';
+  });
+  setTimeout(() => node.remove(), 180);
+}
+
+function morphNode(oldNode, newNode) {
+  if (!oldNode) return newNode;
+  if (oldNode.nodeType !== newNode.nodeType) return newNode;
+  if (oldNode.nodeType === Node.TEXT_NODE || oldNode.nodeType === Node.COMMENT_NODE) {
+    if (oldNode.nodeValue !== newNode.nodeValue) oldNode.nodeValue = newNode.nodeValue;
+    return oldNode;
+  }
+  if (oldNode.nodeType !== Node.ELEMENT_NODE) return oldNode;
+  if (oldNode.tagName !== newNode.tagName) return newNode;
+  for (const attr of Array.from(oldNode.attributes)) {
+    if (!newNode.hasAttribute(attr.name)) oldNode.removeAttribute(attr.name);
+  }
+  for (const attr of Array.from(newNode.attributes)) {
+    if (oldNode.getAttribute(attr.name) !== attr.value) oldNode.setAttribute(attr.name, attr.value);
+  }
+  morphChildren(oldNode, newNode);
+  return oldNode;
+}
+
+function morphChildren(parent, nextParent) {
+  const nextNodes = Array.from(nextParent.childNodes);
+  const oldNodes = Array.from(parent.childNodes);
+  const oldByKey = new Map();
+  for (const node of oldNodes) {
+    if (node.nodeType === Node.ELEMENT_NODE && node.dataset && node.dataset.key) {
+      oldByKey.set(node.dataset.key, node);
+    }
+  }
+  const used = new Set();
+  const ordered = [];
+  for (const nextNode of nextNodes) {
+    const key = nextNode.nodeType === Node.ELEMENT_NODE && nextNode.dataset ? nextNode.dataset.key : '';
+    let matched = null;
+    if (key) {
+      const candidate = oldByKey.get(key);
+      if (candidate && !used.has(candidate)) matched = candidate;
+    } else {
+      for (const candidate of oldNodes) {
+        if (used.has(candidate)) continue;
+        if (candidate.nodeType === Node.ELEMENT_NODE && candidate.dataset && candidate.dataset.key) continue;
+        if (candidate.nodeType !== nextNode.nodeType) continue;
+        if (nextNode.nodeType === Node.ELEMENT_NODE && candidate.tagName !== nextNode.tagName) continue;
+        matched = candidate;
+        break;
+      }
+    }
+    if (matched) {
+      used.add(matched);
+      ordered.push(morphNode(matched, nextNode));
+    } else {
+      ordered.push(nextNode);
+    }
+  }
+  for (const node of oldNodes) {
+    if (used.has(node)) continue;
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      if (node.classList.contains('is-leaving')) continue;
+      if (node.classList.contains('sys-attn-card')) {
+        animateSystemLeave(node);
+        continue;
+      }
+    }
+    node.remove();
+  }
+  let ref = parent.firstChild;
+  for (const node of ordered) {
+    if (node === ref) {
+      ref = ref.nextSibling;
+    } else {
+      parent.insertBefore(node, ref || null);
+    }
+  }
+}
+
 function renderSystemCenter() {
   if (!dom.sysCenterBody) return;
   const body = dom.sysCenterBody;
-  const scrollTop = body.scrollTop;
-  body.replaceChildren();
-  const system = state.system;
-
-  if (!system) {
-    body.append(element('div', 'sys-placeholder', state.systemError ? t('sys.loadError') : t('sys.loading')));
+  if (!state.system) {
+    body.replaceChildren(
+      element('div', 'sys-placeholder', state.systemError ? t('sys.loadError') : t('sys.loading'))
+    );
     dom.sysUpdated.textContent = '';
+    updateSystemBadge();
     return;
   }
 
+  const system = state.system;
   const app = system.app || {};
   const runtime = system.runtime || {};
   const server = system.server || {};
   const sys = system.system || {};
   const manager = system.manager || {};
+  const cpu = sys.cpu || {};
+  const memory = sys.memory || {};
+  const processInfo = sys.process || {};
+  const projects = manager.projects || { total: 0, running: 0, stopped: 0, crashed: 0 };
   const warnings = systemWarnings(system);
-  const alertCount = systemAlertCount(system);
+  const attention = collectSystemAttention(system);
+  const criticalCount = attention.filter((item) => item.severity === 'critical').length;
+  const warningWeight = attention
+    .filter((item) => item.severity === 'warning')
+    .reduce((total, item) => total + (item.weight || 1), 0);
+  const security = systemSecurityState(system);
+  const blocks = [];
 
-  const security = sysSection('sys.sec.security', 'i-shield-check');
-  for (const warning of warnings) security.body.append(sysAlertCard(warning));
-  security.body.append(
+  // Overall status banner
+  const bannerLevel = criticalCount > 0 ? 'critical' : warningWeight > 0 ? 'warning' : 'ok';
+  const banner = element('div', `sys-banner is-${bannerLevel}`);
+  banner.dataset.key = 'banner';
+  banner.setAttribute('role', 'status');
+  const bannerIcon = element('span', 'sys-banner-icon');
+  bannerIcon.setAttribute('aria-hidden', 'true');
+  bannerIcon.append(sysIcon(SYS_LEVEL_ICONS[bannerLevel], 'icon'));
+  const bannerBody = element('div', 'sys-banner-body');
+  let bannerTitleText;
+  if (bannerLevel === 'critical') bannerTitleText = t('sys.banner.critical');
+  else if (bannerLevel === 'warning') {
+    bannerTitleText =
+      warningWeight === 1 ? t('sys.banner.warnOne') : t('sys.banner.warnMany', { count: warningWeight });
+  } else bannerTitleText = t('sys.banner.ok');
+  const bannerTitle = element('div', 'sys-banner-title', bannerTitleText);
+  let reasonText;
+  if (bannerLevel === 'ok') {
+    reasonText = t('sys.banner.okReason');
+  } else {
+    const reasons = [];
+    for (const item of attention) {
+      if (!item.reason || reasons.includes(item.reason)) continue;
+      reasons.push(item.reason);
+      if (reasons.length >= 3) break;
+    }
+    reasonText = reasons.join(' · ');
+    if (attention.length > 3) reasonText += ' …';
+  }
+  const bannerReason = element('div', 'sys-banner-reason', reasonText);
+  bannerReason.title = reasonText;
+  bannerBody.append(bannerTitle, bannerReason);
+  banner.append(bannerIcon, bannerBody);
+  blocks.push(banner);
+
+  // Four stat tiles
+  const memoryPercent = Number.isFinite(memory.percent) ? Number(memory.percent) : 0;
+  const memoryLevel =
+    memoryPercent >= SYS_MEMORY_CRITICAL ? 'critical' : memoryPercent >= SYS_MEMORY_WARN ? 'warning' : 'ok';
+  const cpuUsage = Number.isFinite(cpu.usagePercent) ? Number(cpu.usagePercent) : null;
+  const cpuLevel =
+    cpuUsage === null
+      ? 'ok'
+      : cpuUsage >= SYS_CPU_CRITICAL
+        ? 'critical'
+        : cpuUsage >= SYS_CPU_WARN
+          ? 'warning'
+          : 'ok';
+  const projectsCrashed = Number(projects.crashed) || 0;
+  const projectsLevel = projectsCrashed > 0 ? 'critical' : 'ok';
+  const pair = memoryPair(memory.usedBytes, memory.totalBytes, memoryPercent);
+  const heapValue = formatBytesCompact(processInfo.heapUsedBytes);
+  const stats = element('div', 'sys-stats');
+  stats.dataset.key = 'stats';
+  stats.append(
+    sysStatTile({
+      key: 'tile-cpu',
+      label: t('sys.tile.cpu'),
+      icon: 'i-cpu',
+      level: cpuLevel,
+      value:
+        cpuUsage === null ? '—' : t('sys.status.cpuValue', { usage: cpuUsage, cores: cpu.cores || 0 }),
+      valueLtr: cpuUsage !== null,
+      percent: cpuUsage === null ? undefined : cpuUsage
+    }),
+    sysStatTile({
+      key: 'tile-memory',
+      label: t('sys.tile.memory'),
+      icon: 'i-memory',
+      level: memoryLevel,
+      value: t('sys.status.memoryValue', pair),
+      valueLtr: true,
+      percent: memoryPercent
+    }),
+    sysStatTile({
+      key: 'tile-panel',
+      label: t('sys.tile.panelMemory'),
+      icon: 'i-server',
+      level: 'ok',
+      value: formatBytesCompact(processInfo.rssBytes),
+      valueLtr: true,
+      extra: t('sys.tile.heap', { value: heapValue }),
+      extraLtr: true
+    }),
+    sysStatTile({
+      key: 'tile-projects',
+      label: t('sys.tile.projects'),
+      icon: 'i-folder',
+      level: projectsLevel,
+      value: t('sys.status.projectsValue', {
+        running: projects.running || 0,
+        total: projects.total || 0,
+        stopped: projects.stopped || 0
+      })
+    })
+  );
+  blocks.push(stats);
+
+  // Needs attention
+  const attentionSection = element('section', 'sys-section');
+  attentionSection.dataset.key = 'attention';
+  if (attention.length === 0) {
+    const empty = element('div', 'sys-attn-empty');
+    empty.append(sysIcon('i-check-circle', 'icon'), element('span', '', t('sys.status.noIssues')));
+    attentionSection.append(empty);
+  } else {
+    const heading = element('h3', 'sys-section-title');
+    const headingIcon = element('span', 'sys-section-icon');
+    headingIcon.setAttribute('aria-hidden', 'true');
+    headingIcon.append(sysIcon('i-alert', 'icon'));
+    heading.append(headingIcon, element('span', '', t('sys.sec.attention')));
+    const list = element('div', 'sys-attn-list');
+    for (const item of attention) list.append(sysAttentionCard(item));
+    attentionSection.append(heading, list);
+  }
+  blocks.push(attentionSection);
+
+  // Collapsible sections
+  const accordion = element('div', 'sys-acc');
+  accordion.dataset.key = 'accordion';
+
+  const securityRows = [];
+  securityRows.push(
     sysRow(
       t('sys.fact.password'),
       t(server.passwordRequired ? 'sys.fact.passwordOn' : 'sys.fact.passwordOff'),
       { tone: server.passwordRequired ? 'ok' : 'warn' }
     ),
-    sysRow(
-      t('sys.fact.listen'),
-      t(server.localOnly ? 'sys.fact.listenLocal' : 'sys.fact.listenNetwork', {
-        host: server.host,
-        port: server.port
-      }),
-      { mono: true, tone: server.localOnly ? 'ok' : 'warn' }
-    ),
-    sysRow(
-      t('sys.fact.allowedHosts'),
-      server.allowedHosts && server.allowedHosts.length
-        ? server.allowedHosts.join(', ')
-        : t('sys.fact.allowedHostsNone'),
-      { mono: Boolean(server.allowedHosts && server.allowedHosts.length) }
-    ),
+    sysRow(t('sys.fact.listen'), sysListenValue(server), {
+      tone: server.localOnly ? 'ok' : 'warn',
+      title: `${server.host || '127.0.0.1'}:${server.port || ''}`
+    })
+  );
+  const hostList = Array.isArray(server.allowedHosts) ? server.allowedHosts : [];
+  if (hostList.length > 0) {
+    const joined = hostList.join(', ');
+    securityRows.push(sysRow(t('sys.fact.allowedHosts'), joined, { mono: true, title: joined }));
+  } else {
+    const none = document.createDocumentFragment();
+    none.append(
+      document.createTextNode(`${t('sys.fact.allowedHostsNone')} (`),
+      sysTech('127.0.0.1'),
+      document.createTextNode(` ${t('sys.fact.only')})`)
+    );
+    securityRows.push(sysRow(t('sys.fact.allowedHosts'), none));
+  }
+  securityRows.push(
     sysRow(
       t('sys.fact.apiAccess'),
-      server.passwordRequired ? t('sys.fact.apiLocked') : t('sys.fact.apiOpen'),
-      { tone: server.passwordRequired ? 'ok' : 'warn' }
+      t(security.apiOpen ? 'sys.fact.apiOpen' : 'sys.fact.apiLocked'),
+      { tone: security.apiOpen ? 'warn' : 'ok' }
     ),
-    sysRow(t('sys.fact.runFolder'), t('sys.fact.runFolderOpen'), { tone: 'warn' }),
+    sysRow(
+      t('sys.fact.runFolder'),
+      t(security.runFolderOpen ? 'sys.fact.runFolderOpen' : 'sys.fact.runFolderRestricted'),
+      { tone: security.runFolderOpen ? 'warn' : 'ok' }
+    ),
     sysRow(t('sys.fact.events'), t('sys.fact.eventsValue'))
   );
-  body.append(security.section);
-
-  const info = sysSection('sys.sec.app', 'i-info');
-  info.body.append(
-    sysRow(t('sys.app.name'), `${app.name || 'EarthHost'}${app.version ? ` ${app.version}` : ''}`),
-    sysRow(t('sys.app.version'), app.version || '—', { mono: true }),
-    sysRow(t('sys.app.node'), runtime.node || '—', { mono: true }),
-    sysRow(
-      t('sys.app.os'),
-      `${runtime.platform || '—'} ${runtime.osRelease || ''}${runtime.arch ? ` (${runtime.arch})` : ''}`.trim(),
-      { mono: true }
-    ),
-    sysRow(t('sys.app.server'), server.listening ? t('sys.app.serverRunning') : t('sys.app.serverStopped'), {
-      tone: server.listening ? 'ok' : 'danger'
-    }),
-    sysRow(t('sys.app.uptime'), formatDuration((runtime.uptimeSeconds || 0) * 1000), { mono: true }),
-    sysRow(t('sys.app.pid'), String(runtime.pid ?? '—'), { mono: true }),
-    sysRow(
-      t('sys.app.environment'),
-      t('sys.app.envValue', {
-        arch: runtime.arch || '—',
-        platform: runtime.platform || '—',
-        release: runtime.osRelease || ''
-      })
-    ),
-    sysRow(t('sys.app.license'), app.license || '—')
+  const securitySummary =
+    security.warningCount === 0
+      ? t('sys.sec.securityOk')
+      : security.warningCount === 1
+        ? t('sys.sec.securityWarnOne')
+        : t('sys.sec.securityWarnMany', { count: security.warningCount });
+  accordion.append(
+    sysAccordion({
+      key: 'security',
+      title: t('sys.sec.security'),
+      summary: securitySummary,
+      level: security.warningCount === 0 ? 'ok' : 'warn',
+      content: securityRows
+    })
   );
-  body.append(info.section);
 
-  const status = sysSection('sys.sec.status', 'i-cpu');
-  const cpu = sys.cpu || {};
-  const memory = sys.memory || {};
-  const processInfo = sys.process || {};
-  const projects = manager.projects || { total: 0, running: 0, stopped: 0, crashed: 0 };
-  const cpuUsage = Number.isFinite(cpu.usagePercent) ? cpu.usagePercent : null;
-  status.body.append(
-    sysStatCard(
-      t('sys.status.cpu'),
-      cpuUsage === null ? '—' : t('sys.status.cpuValue', { usage: cpuUsage, cores: cpu.cores || 0 }),
-      cpuUsage
-    ),
-    sysStatCard(
-      t('sys.status.memory'),
-      t('sys.status.memoryValue', {
-        used: formatBytesCompact(memory.usedBytes),
-        total: formatBytesCompact(memory.totalBytes),
-        percent: memory.percent || 0
-      }),
-      memory.percent
-    ),
-    sysStatCard(
-      t('sys.status.panelMemory'),
-      formatBytesCompact(processInfo.rssBytes),
-      null,
-      `${t('sys.status.heap')}: ${formatBytesCompact(processInfo.heapUsedBytes)}`
-    ),
-    sysRow(
-      t('sys.status.projects'),
-      t('sys.status.projectsValue', {
-        running: projects.running || 0,
-        total: projects.total || 0,
-        stopped: projects.stopped || 0
-      }),
-      { tone: projects.crashed ? 'danger' : 'ok' }
-    ),
-    sysStatusRow(
-      t('sys.status.websocket'),
-      Boolean(state.wsConnected),
-      'sys.status.wsConnected',
-      'sys.status.wsDisconnected'
-    ),
-    sysStatusRow(t('sys.status.svc.http'), Boolean(server.listening), 'sys.status.active', 'sys.status.inactive'),
-    sysStatusRow(t('sys.status.svc.manager'), !manager.shuttingDown, 'sys.status.active', 'sys.status.inactive'),
-    sysStatusRow(
-      t('sys.status.svc.websocket'),
-      Boolean(state.wsConnected),
-      'sys.status.active',
-      'sys.status.inactive'
-    ),
-    sysRow(
-      t('sys.status.issues'),
-      alertCount > 0 ? t('sys.status.issuesCount', { count: alertCount }) : t('sys.status.noIssues'),
-      { tone: alertCount > 0 ? 'warn' : 'ok' }
-    )
+  const httpOn = Boolean(server.listening);
+  const managerOn = !manager.shuttingDown;
+  const liveOn = Boolean(state.wsConnected);
+  const servicesDown = [!httpOn, !managerOn, !liveOn].filter(Boolean).length;
+  const servicesSummary =
+    servicesDown === 0
+      ? t('sys.sec.servicesOk')
+      : servicesDown === 1
+        ? t('sys.sec.servicesDownOne')
+        : t('sys.sec.servicesDownMany', { count: servicesDown });
+  accordion.append(
+    sysAccordion({
+      key: 'services',
+      title: t('sys.sec.services'),
+      summary: servicesSummary,
+      level: servicesDown === 0 ? 'ok' : 'danger',
+      content: [
+        sysStatusRow(t('sys.status.svc.http'), httpOn, 'sys.status.active', 'sys.status.inactive'),
+        sysStatusRow(t('sys.status.svc.manager'), managerOn, 'sys.status.active', 'sys.status.inactive'),
+        sysStatusRow(t('sys.status.live'), liveOn, 'sys.status.wsConnected', 'sys.status.wsDisconnected')
+      ]
+    })
   );
-  body.append(status.section);
 
-  const diag = sysSection('sys.sec.diagnostics', 'i-clock');
-  diag.body.append(element('h4', 'sys-subtitle', t('sys.diag.events')));
   const events = Array.isArray(system.events) ? system.events.slice().reverse() : [];
-  if (events.length === 0) {
-    diag.body.append(element('p', 'sys-empty', t('sys.diag.noEvents')));
-  } else {
-    const list = element('div', 'sys-events');
-    for (const event of events.slice(0, 12)) list.append(sysEventRow(event));
-    diag.body.append(list);
-  }
-  diag.body.append(element('h4', 'sys-subtitle', t('sys.diag.projectErrors')));
   const problems = [...state.projects.values()].filter(
     (project) => project.status === 'crashed' || (project.alert && project.alert.active)
   );
+  const crashedProblems = problems.filter((project) => project.status === 'crashed').length;
+  const diagSummary =
+    problems.length === 0
+      ? t('sys.sec.diagOk')
+      : problems.length === 1
+        ? t('sys.sec.diagErrorsOne')
+        : t('sys.sec.diagErrorsMany', { count: problems.length });
+  const diagContent = [element('h4', 'sys-subtitle', t('sys.diag.events'))];
+  if (events.length === 0) {
+    diagContent.push(element('p', 'sys-empty', t('sys.diag.noEvents')));
+  } else {
+    const eventList = element('div', 'sys-events');
+    for (const event of events.slice(0, 12)) eventList.append(sysEventRow(event));
+    diagContent.push(eventList);
+  }
+  diagContent.push(element('h4', 'sys-subtitle', t('sys.diag.projectErrors')));
   if (problems.length === 0) {
-    diag.body.append(element('p', 'sys-empty', t('sys.diag.noProjectErrors')));
+    diagContent.push(element('p', 'sys-empty', t('sys.diag.noProjectErrors')));
   } else {
     for (const project of problems) {
       const card = element('div', 'sys-event');
       const head = element('div', 'sys-event-head');
-      head.append(
-        element(
-          'span',
-          `sys-chip sys-chip-${project.status === 'crashed' ? 'critical' : 'warning'}`,
-          statusLabel(project.status)
-        ),
-        element('span', 'sys-event-title', project.name || project.id)
+      const chip = element(
+        'span',
+        `sys-chip sys-chip-${project.status === 'crashed' ? 'critical' : 'warning'}`,
+        statusLabel(project.status)
       );
+      const title = element('span', 'sys-event-title', project.name || project.id);
+      title.title = title.textContent;
+      head.append(chip, title);
+      if (project.lastExit?.at) {
+        const time = element('span', 'sys-event-time sys-tech', formatLogTime(project.lastExit.at));
+        time.setAttribute('dir', 'ltr');
+        time.title = formatDateTime(project.lastExit.at);
+        head.append(time);
+      }
       card.append(head);
       const message = project.lastError || (project.alert && project.alert.message) || '';
       if (message) card.append(element('p', 'sys-event-message', String(message)));
-      diag.body.append(card);
+      diagContent.push(card);
     }
   }
-  body.append(diag.section);
-
-  const about = sysSection('sys.sec.about', 'i-shield-check');
-  about.body.append(
-    element('p', 'sys-about-desc', t('sys.about.desc')),
-    sysRow(t('sys.app.version'), app.version || '—', { mono: true }),
-    sysRow(t('sys.about.developer'), app.author || 'EarthHost contributors')
+  accordion.append(
+    sysAccordion({
+      key: 'diagnostics',
+      title: t('sys.sec.diagnostics'),
+      summary: diagSummary,
+      level: crashedProblems > 0 ? 'danger' : problems.length > 0 ? 'warn' : 'ok',
+      content: diagContent
+    })
   );
-  if (app.repository || app.readme) {
-    const links = element('div', 'sys-links');
-    if (app.repository) links.append(sysLink(app.repository, t('sys.about.github')));
-    if (app.readme) links.append(sysLink(app.readme, t('sys.about.readme')));
-    about.body.append(links);
-  }
-  body.append(about.section);
 
-  body.scrollTop = scrollTop;
+  const osValue = `${runtime.platform || '—'} ${runtime.osRelease || ''}`.trim();
+  const envValue = t('sys.app.envValue', {
+    arch: runtime.arch || '—',
+    platform: runtime.platform || '—',
+    release: runtime.osRelease || ''
+  });
+  const facts = [
+    [t('sys.app.name'), app.name || 'EarthHost', false, ''],
+    [t('sys.app.version'), app.version || '—', true, ''],
+    [t('sys.app.node'), runtime.node || '—', true, ''],
+    [t('sys.app.os'), osValue, true, ''],
+    [
+      t('sys.app.server'),
+      server.listening ? t('sys.app.serverRunning') : t('sys.app.serverStopped'),
+      false,
+      server.listening ? 'ok' : 'danger'
+    ],
+    [t('sys.app.uptime'), formatDuration((runtime.uptimeSeconds || 0) * 1000), true, ''],
+    [t('sys.app.pid'), String(runtime.pid ?? '—'), true, ''],
+    [t('sys.app.environment'), envValue, true, ''],
+    [t('sys.app.license'), app.license || '—', false, '']
+  ];
+  const factsGrid = element('dl', 'sys-facts');
+  for (const [label, value, mono, tone] of facts) {
+    const dt = element('dt', 'sys-fact-label', label);
+    dt.title = label;
+    const dd = element('dd', `sys-fact-value${tone ? ` tone-${tone}` : ''}${mono ? ' sys-tech' : ''}`, value);
+    if (mono) dd.setAttribute('dir', 'ltr');
+    dd.title = value;
+    factsGrid.append(dt, dd);
+  }
+  accordion.append(
+    sysAccordion({
+      key: 'app',
+      title: t('sys.sec.app'),
+      summary: t('sys.sec.appSummary'),
+      level: 'ok',
+      content: [factsGrid]
+    })
+  );
+
+  const aboutContent = [element('p', 'sys-about-desc', t('sys.about.desc'))];
+  const links = element('div', 'sys-links');
+  if (app.repository) links.append(sysLink(app.repository, t('sys.about.github')));
+  if (app.readme) links.append(sysLink(app.readme, t('sys.about.readme')));
+  if (links.childNodes.length) aboutContent.push(links);
+  accordion.append(
+    sysAccordion({
+      key: 'about',
+      title: t('sys.sec.about'),
+      summary: t('sys.sec.aboutSummary'),
+      level: 'ok',
+      content: aboutContent
+    })
+  );
+
+  blocks.push(accordion);
+
+  const next = document.createElement('div');
+  for (const block of blocks) next.append(block);
+  morphChildren(body, next);
   dom.sysUpdated.textContent = state.systemUpdatedAt
     ? t('sys.updated', { time: formatLogTime(state.systemUpdatedAt) })
     : '';
+  updateSystemBadge();
 }
 
 function buildDiagnosticReport() {
@@ -2313,19 +3251,107 @@ function buildDiagnosticReport() {
   const app = system.app || {};
   const runtime = system.runtime || {};
   const server = system.server || {};
-  const sys = system.system || {};
   const manager = system.manager || {};
-  const cpu = sys.cpu || {};
-  const memory = sys.memory || {};
-  const processInfo = sys.process || {};
-  const projects = manager.projects || { total: 0, running: 0, stopped: 0, crashed: 0 };
+  const warnings = systemWarnings(system);
+  const attention = collectSystemAttention(system);
+  const security = systemSecurityState(system);
+  const criticalCount = attention.filter((item) => item.severity === 'critical').length;
+  const warningWeight = attention
+    .filter((item) => item.severity === 'warning')
+    .reduce((total, item) => total + (item.weight || 1), 0);
   const lines = [];
 
   lines.push(t('sys.reportTitle'));
   lines.push(`Generated: ${new Date().toISOString()}`);
   lines.push('');
+
+  const bannerLevel = criticalCount > 0 ? 'critical' : warningWeight > 0 ? 'warning' : 'ok';
+  let bannerTitle;
+  if (bannerLevel === 'critical') bannerTitle = t('sys.banner.critical');
+  else if (bannerLevel === 'warning') {
+    bannerTitle =
+      warningWeight === 1 ? t('sys.banner.warnOne') : t('sys.banner.warnMany', { count: warningWeight });
+  } else bannerTitle = t('sys.banner.ok');
+  lines.push(`== ${bannerTitle} ==`);
+  if (attention.length === 0) {
+    lines.push(t('sys.banner.okReason'));
+  } else {
+    const reasons = [];
+    for (const item of attention) {
+      if (!item.reason || reasons.includes(item.reason)) continue;
+      reasons.push(item.reason);
+    }
+    lines.push(reasons.join(' · '));
+  }
+  lines.push('');
+  lines.push(`[${t('sys.sec.attention')}]`);
+  if (attention.length === 0) {
+    lines.push(t('sys.status.noIssues'));
+  } else {
+    for (const item of attention) {
+      const meta = [];
+      if (item.time) meta.push(new Date(item.time).toISOString());
+      if (item.exitText) meta.push(item.exitText);
+      lines.push(
+        `- [${t(`sys.level.${item.severity}`)}] ${item.title}${meta.length ? ` (${meta.join(', ')})` : ''}: ${item.desc || ''}`
+      );
+    }
+  }
+  lines.push('');
+  lines.push(`[${t('sys.sec.security')}]`);
+  lines.push(
+    `${t('sys.fact.password')}: ${server.passwordRequired ? t('sys.fact.passwordOn') : t('sys.fact.passwordOff')}`
+  );
+  lines.push(
+    `${t('sys.fact.listen')}: ${server.host}:${server.port} (${server.localOnly ? t('sys.fact.listenLocal') : t('sys.fact.listenNetwork')})`
+  );
+  lines.push(
+    `${t('sys.fact.allowedHosts')}: ${(server.allowedHosts || []).join(', ') || `${t('sys.fact.allowedHostsNone')} (127.0.0.1 ${t('sys.fact.only')})`}`
+  );
+  lines.push(
+    `${t('sys.fact.apiAccess')}: ${security.apiOpen ? t('sys.fact.apiOpen') : t('sys.fact.apiLocked')}`
+  );
+  lines.push(
+    `${t('sys.fact.runFolder')}: ${t(security.runFolderOpen ? 'sys.fact.runFolderOpen' : 'sys.fact.runFolderRestricted')}`
+  );
+  lines.push(`${t('sys.fact.events')}: ${t('sys.fact.eventsValue')}`);
+  for (const warning of warnings) {
+    const params = { name: warning.name || '', host: warning.host || '', count: warning.count ?? '' };
+    lines.push(
+      `- [${t(`sys.level.${warning.level}`)}] ${t(`sys.warn.${warning.code}`, params)}: ${t(`sys.warn.${warning.code}.desc`, params)}`
+    );
+  }
+  lines.push('');
+  lines.push(`[${t('sys.sec.services')}]`);
+  lines.push(`${t('sys.status.svc.http')}: ${server.listening ? t('sys.status.active') : t('sys.status.inactive')}`);
+  lines.push(
+    `${t('sys.status.svc.manager')}: ${!manager.shuttingDown ? t('sys.status.active') : t('sys.status.inactive')}`
+  );
+  lines.push(
+    `${t('sys.status.live')}: ${state.wsConnected ? t('sys.status.wsConnected') : t('sys.status.wsDisconnected')}`
+  );
+  lines.push('');
+  lines.push(`[${t('sys.sec.diagnostics')}]`);
+  lines.push(t('sys.diag.events'));
+  const events = Array.isArray(system.events) ? system.events : [];
+  if (events.length === 0) lines.push(t('sys.diag.noEvents'));
+  for (const event of events.slice(-15)) {
+    lines.push(
+      `${new Date(event.time || system.generatedAt || Date.now()).toISOString()} [${event.kind}] ${event.title || event.projectId}: ${event.message || ''}`
+    );
+  }
+  lines.push(t('sys.diag.projectErrors'));
+  const problems = [...state.projects.values()].filter(
+    (project) => project.status === 'crashed' || (project.alert && project.alert.active)
+  );
+  if (problems.length === 0) lines.push(t('sys.diag.noProjectErrors'));
+  for (const project of problems) {
+    const message = project.lastError || (project.alert && project.alert.message) || '';
+    lines.push(`${project.name || project.id} [${project.status}] ${message}`.trim());
+  }
+  lines.push('');
   lines.push(`[${t('sys.sec.app')}]`);
-  lines.push(`${t('sys.app.name')}: ${app.name || 'EarthHost'} ${app.version || ''}`.trim());
+  lines.push(`${t('sys.app.name')}: ${app.name || 'EarthHost'}`);
   lines.push(`${t('sys.app.version')}: ${app.version || '-'}`);
   lines.push(`${t('sys.app.node')}: ${runtime.node || '-'}`);
   lines.push(`${t('sys.app.os')}: ${runtime.platform || '-'} ${runtime.osRelease || ''} (${runtime.arch || '-'})`);
@@ -2336,59 +3362,47 @@ function buildDiagnosticReport() {
       release: runtime.osRelease || ''
     })}`
   );
-  lines.push(`${t('sys.app.server')}: ${server.listening ? t('sys.app.serverRunning') : t('sys.app.serverStopped')} (${server.host}:${server.port})`);
+  lines.push(
+    `${t('sys.app.server')}: ${server.listening ? t('sys.app.serverRunning') : t('sys.app.serverStopped')} (${server.host}:${server.port})`
+  );
   lines.push(`${t('sys.app.uptime')}: ${formatDuration((runtime.uptimeSeconds || 0) * 1000)}`);
   lines.push(`${t('sys.app.pid')}: ${runtime.pid ?? '-'}`);
   lines.push(`${t('sys.app.license')}: ${app.license || '-'}`);
   lines.push('');
-  lines.push(`[${t('sys.sec.security')}]`);
-  lines.push(`${t('sys.fact.password')}: ${server.passwordRequired ? t('sys.fact.passwordOn') : t('sys.fact.passwordOff')}`);
-  lines.push(`${t('sys.fact.listen')}: ${server.host}:${server.port} (${server.localOnly ? 'local' : 'network'})`);
-  lines.push(`${t('sys.fact.allowedHosts')}: ${(server.allowedHosts || []).join(', ') || '-'}`);
-  lines.push(`${t('sys.fact.apiAccess')}: ${server.passwordRequired ? t('sys.fact.apiLocked') : t('sys.fact.apiOpen')}`);
-  lines.push(`${t('sys.fact.runFolder')}: ${t('sys.fact.runFolderOpen')}`);
-  lines.push(`${t('sys.fact.events')}: ${t('sys.fact.eventsValue')}`);
-  const warnings = systemWarnings(system);
-  for (const warning of warnings) {
-    const params = { name: warning.name || '', host: warning.host || '', count: warning.count ?? '' };
-    lines.push(
-      `- [${t(`sys.level.${warning.level}`)}] ${t(`sys.warn.${warning.code}`, params)}: ${t(`sys.warn.${warning.code}.desc`, params)}`
-    );
-  }
-  lines.push('');
-  lines.push(`[${t('sys.sec.status')}]`);
-  lines.push(
-    `${t('sys.status.cpu')}: ${Number.isFinite(cpu.usagePercent) ? `${cpu.usagePercent}%` : '-'} (${cpu.cores || 0} cores)`
-  );
-  lines.push(
-    `${t('sys.status.memory')}: ${formatBytesCompact(memory.usedBytes)} / ${formatBytesCompact(memory.totalBytes)} (${memory.percent || 0}%)`
-  );
-  lines.push(`${t('sys.status.panelMemory')}: ${formatBytesCompact(processInfo.rssBytes)}`);
-  lines.push(
-    `${t('sys.status.projects')}: ${t('sys.status.projectsValue', {
-      running: projects.running || 0,
-      total: projects.total || 0,
-      stopped: projects.stopped || 0
-    })}`
-  );
-  lines.push(`${t('sys.status.websocket')}: ${state.wsConnected ? t('sys.status.wsConnected') : t('sys.status.wsDisconnected')}`);
-  lines.push('');
-  lines.push(`[${t('sys.sec.diagnostics')}]`);
-  const events = Array.isArray(system.events) ? system.events : [];
-  if (events.length === 0) lines.push(t('sys.diag.noEvents'));
-  for (const event of events.slice(-15)) {
-    lines.push(
-      `${new Date(event.time || system.generatedAt || Date.now()).toISOString()} [${event.kind}] ${event.title || event.projectId}: ${event.message || ''}`
-    );
-  }
-  const problems = [...state.projects.values()].filter(
-    (project) => project.status === 'crashed' || (project.alert && project.alert.active)
-  );
-  for (const project of problems) {
-    const message = project.lastError || (project.alert && project.alert.message) || '';
-    lines.push(`${t('sys.diag.projectErrors')}: ${project.name || project.id} [${project.status}] ${message}`.trim());
-  }
+  lines.push(`[${t('sys.sec.about')}]`);
+  lines.push(t('sys.about.desc'));
+  if (app.repository) lines.push(`${t('sys.about.github')}: ${app.repository}`);
+  if (app.readme) lines.push(`${t('sys.about.readme')}: ${app.readme}`);
   return lines.join('\n');
+}
+
+async function copySystemText(value) {
+  if (!value) return;
+  let copied = false;
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      copied = true;
+    } catch {
+      copied = false;
+    }
+  }
+  if (!copied) {
+    const helper = document.createElement('textarea');
+    helper.value = value;
+    helper.setAttribute('readonly', '');
+    helper.style.position = 'fixed';
+    helper.style.opacity = '0';
+    document.body.append(helper);
+    helper.select();
+    try {
+      copied = document.execCommand('copy');
+    } catch {
+      copied = false;
+    }
+    helper.remove();
+  }
+  toast(t(copied ? 'sys.copyListenDone' : 'toast.pathCopyFailed'), copied ? 'success' : 'error');
 }
 
 async function copyDiagnosticReport() {
@@ -2430,7 +3444,7 @@ function openSystemCenter() {
   state.systemReturnFocus = document.activeElement;
   dom.sysCenterBackdrop.hidden = false;
   dom.sysCenterPanel.hidden = false;
-  if (!state.system) renderSystemCenter();
+  renderSystemCenter();
   requestAnimationFrame(() => {
     dom.sysCenterBackdrop.classList.add('open');
     dom.sysCenterPanel.classList.add('open');
@@ -2469,6 +3483,43 @@ function initSystemCenter() {
   dom.sysCenterBackdrop.addEventListener('click', closeSystemCenter);
   dom.sysRefreshBtn.addEventListener('click', () => loadSystemInfo());
   dom.sysCopyBtn.addEventListener('click', () => copyDiagnosticReport());
+  dom.sysCenterBody.addEventListener('click', (event) => {
+    const sectionButton = event.target.closest('.sys-acc-head');
+    if (sectionButton) {
+      toggleSystemSection(sectionButton.dataset.section);
+      return;
+    }
+    const copyButton = event.target.closest('[data-sys-copy]');
+    if (copyButton) {
+      copySystemText(copyButton.dataset.sysCopy);
+      return;
+    }
+    const actionButton = event.target.closest('[data-sys-action]');
+    if (!actionButton) return;
+    const action = actionButton.dataset.sysAction;
+    if (action === 'restart') {
+      const id = actionButton.dataset.projectId;
+      if (!id) return;
+      Promise.resolve(runProjectAction(id, 'restart')).finally(() => scheduleSystemRefresh(700));
+    } else if (action === 'open-logs') {
+      const id = actionButton.dataset.projectId;
+      if (!id) return;
+      selectProject(id, true);
+      closeSystemCenter();
+      requestAnimationFrame(() => {
+        if (dom.logsViewport && typeof dom.logsViewport.focus === 'function') {
+          dom.logsViewport.focus({ preventScroll: false });
+        }
+      });
+    } else if (action === 'sort-projects') {
+      const sort = actionButton.dataset.sort === 'cpu' ? 'cpu' : 'memory';
+      state.projectSort = sort;
+      renderSidebar();
+      dom.projectList.scrollTop = 0;
+      closeSystemCenter();
+      toast(t(sort === 'cpu' ? 'sys.sort.cpu' : 'sys.sort.memory'), 'success');
+    }
+  });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && state.systemOpen) {
       event.preventDefault();
@@ -2476,10 +3527,9 @@ function initSystemCenter() {
     }
   });
   state.systemInterval = setInterval(() => {
-    if (state.shuttingDown || document.hidden) return;
-    if (!state.wsConnected && !state.systemOpen) return;
+    if (state.shuttingDown || document.hidden || !state.systemOpen) return;
     loadSystemInfo({ silent: true });
-  }, 6000);
+  }, 10000);
   loadSystemInfo({ silent: true });
 }
 
@@ -2491,6 +3541,8 @@ function bindEvents() {
     const id = item.dataset.id;
     if (actionButton) {
       event.stopPropagation();
+      // A mouse click must not keep the row buttons visible after the pointer leaves.
+      if (event.detail > 0) actionButton.blur();
       runProjectAction(id, actionButton.dataset.action);
       return;
     }
@@ -2499,6 +3551,7 @@ function bindEvents() {
 
   dom.projectList.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (event.target.closest('[data-action]')) return;
     const item = event.target.closest('.project-item');
     if (!item) return;
     event.preventDefault();
@@ -2620,6 +3673,52 @@ function bindEvents() {
     state.idTouched = Boolean(dom.fieldId.value.trim());
   });
 
+  dom.fieldRuntime.addEventListener('change', syncRuntimeUI);
+  dom.runtimeButton.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (dom.runtimeMenu.hidden) openRuntimeMenu();
+    else closeRuntimeMenu();
+  });
+  dom.runtimeButton.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (dom.runtimeMenu.hidden) {
+        openRuntimeMenu();
+        return;
+      }
+      const items = runtimeMenuItems();
+      const delta = event.key === 'ArrowDown' ? 1 : -1;
+      runtimeMenuIndex = (runtimeMenuIndex + delta + items.length) % items.length;
+      highlightRuntimeItem();
+    } else if ((event.key === 'Enter' || event.key === ' ') && !dom.runtimeMenu.hidden) {
+      event.preventDefault();
+      const item = runtimeMenuItems()[runtimeMenuIndex];
+      if (item) chooseRuntime(item.dataset.runtime);
+    } else if (event.key === 'Escape' && !dom.runtimeMenu.hidden) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeRuntimeMenu();
+    }
+  });
+  dom.runtimeMenu.addEventListener('click', (event) => {
+    const item = event.target.closest('[data-runtime]');
+    if (item) chooseRuntime(item.dataset.runtime);
+  });
+  document.addEventListener('click', (event) => {
+    if (dom.runtimeMenu.hidden || event.target.closest('#runtimeSelect')) return;
+    closeRuntimeMenu();
+  });
+  dom.fieldScript.addEventListener('change', () => {
+    const value = dom.fieldScript.value.trim();
+    if (/\.py$/i.test(value)) {
+      dom.fieldRuntime.value = 'python';
+      syncRuntimeUI();
+    } else if (/\.(?:c|m)?js$/i.test(value)) {
+      dom.fieldRuntime.value = 'node';
+      syncRuntimeUI();
+    }
+  });
+
   dom.pickScriptBtn.addEventListener('click', () => dom.scriptFileInput.click());
   dom.scriptFileInput.addEventListener('change', () => {
     const picked = dom.scriptFileInput.files ? [...dom.scriptFileInput.files] : [];
@@ -2634,6 +3733,10 @@ function bindEvents() {
     dom.folderFileInput.value = '';
     if (picked.length) uploadFolder(picked);
   });
+
+  localPathSuggest = attachPathSuggest(dom.fieldLocalPath, dom.localPathSuggest);
+  dom.runPathInput.addEventListener('focus', () => dom.runPathInput.removeAttribute('readonly'));
+  dom.runPathInput.addEventListener('blur', () => dom.runPathInput.setAttribute('readonly', ''));
 
   dom.fieldLocalPath.addEventListener('input', () => {
     const value = dom.fieldLocalPath.value.trim();
@@ -2695,6 +3798,176 @@ function bindEvents() {
   });
 }
 
+/* ------------------------------------------------------------------ */
+/* Smooth wheel scrolling with a light ease for every scroll area      */
+/* ------------------------------------------------------------------ */
+
+function initSmoothScroll() {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const states = new WeakMap();
+
+  // At least one whole pixel per frame while still on the way, rounded toward
+  // the target so fractional piles never stall on integer scroll positions.
+  function easeStep(delta, fullDiff) {
+    if (Math.abs(delta) < 1) return Math.sign(fullDiff);
+    return Math.sign(delta) * Math.max(1, Math.floor(Math.abs(delta)));
+  }
+
+  function scrollableTarget(node) {
+    let el = node instanceof Element ? node : null;
+    while (el && el !== document.body && el !== document.documentElement) {
+      if (el.tagName === 'TEXTAREA') return null;
+      const style = getComputedStyle(el);
+      const canY = (style.overflowY === 'auto' || style.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 1;
+      const canX = (style.overflowX === 'auto' || style.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 1;
+      if (canY || canX) return { el, canY, canX };
+      el = el.parentElement;
+    }
+    // The page itself (small screens and the login page).
+    const root = document.scrollingElement || document.documentElement;
+    if (root && root.scrollHeight > root.clientHeight + 1) return { el: root, canY: true, canX: false };
+    return null;
+  }
+
+  function getState(el) {
+    let st = states.get(el);
+    if (st) return st;
+    st = {
+      raf: 0,
+      active: false,
+      last: 0,
+      prevBehavior: '',
+      targetTop: el.scrollTop,
+      targetLeft: el.scrollLeft,
+      appliedTop: el.scrollTop,
+      appliedLeft: el.scrollLeft
+    };
+    states.set(el, st);
+    el.addEventListener(
+      'scroll',
+      () => {
+        if (!st.active) {
+          st.targetTop = el.scrollTop;
+          st.targetLeft = el.scrollLeft;
+          st.appliedTop = el.scrollTop;
+          st.appliedLeft = el.scrollLeft;
+        }
+      },
+      { passive: true }
+    );
+    return st;
+  }
+
+  // Stops the ease and restores the element's own scroll behavior.
+  function stopEase(el, st) {
+    if (!st.active) return;
+    if (st.raf) cancelAnimationFrame(st.raf);
+    st.raf = 0;
+    st.active = false;
+    el.style.scrollBehavior = st.prevBehavior;
+    st.targetTop = el.scrollTop;
+    st.targetLeft = el.scrollLeft;
+    st.appliedTop = el.scrollTop;
+    st.appliedLeft = el.scrollLeft;
+  }
+
+  document.addEventListener(
+    'wheel',
+    (event) => {
+      if (event.ctrlKey || event.defaultPrevented) return;
+      if (!(event.target instanceof Element)) return;
+      const found = scrollableTarget(event.target);
+      if (!found) return;
+      const { el } = found;
+
+      let dx = event.deltaX;
+      let dy = event.deltaY;
+      if (event.deltaMode === 1) {
+        dx *= 16;
+        dy *= 16;
+      } else if (event.deltaMode === 2) {
+        dx *= el.clientWidth;
+        dy *= el.clientHeight;
+      }
+      // Horizontal strips (the mobile project list) follow a normal wheel.
+      if (!found.canY && found.canX) {
+        dx = dy || dx;
+        dy = 0;
+      }
+      if (!found.canX) dx = 0;
+      if (!found.canY) dy = 0;
+      if (!dx && !dy) return;
+
+      const st = getState(el);
+      if (!st.active) {
+        // Start from the real position; layout changes or jumps may have moved it.
+        st.targetTop = el.scrollTop;
+        st.targetLeft = el.scrollLeft;
+        st.appliedTop = el.scrollTop;
+        st.appliedLeft = el.scrollLeft;
+      }
+      const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+      const maxLeft = Math.max(0, el.scrollWidth - el.clientWidth);
+      const nextTop = Math.max(0, Math.min(maxTop, st.targetTop + dy));
+      const nextLeft = Math.max(0, Math.min(maxLeft, st.targetLeft + dx));
+      // At the edge, leave the event alone so the page can chain normally.
+      if (nextTop === st.targetTop && nextLeft === st.targetLeft && !st.active) return;
+
+      event.preventDefault();
+      st.targetTop = nextTop;
+      st.targetLeft = nextLeft;
+      if (st.active) return;
+
+      st.active = true;
+      st.last = performance.now();
+      // CSS smooth scrolling on some panels would fight our frame-by-frame ease.
+      st.prevBehavior = el.style.scrollBehavior;
+      el.style.scrollBehavior = 'auto';
+      const step = (now) => {
+        const curTop = el.scrollTop;
+        const curLeft = el.scrollLeft;
+        // A scrollbar drag or code jump moved the element: let it take over.
+        if (Math.abs(curTop - st.appliedTop) > 3 || Math.abs(curLeft - st.appliedLeft) > 3) {
+          stopEase(el, st);
+          return;
+        }
+        const dt = Math.min(48, Math.max(1, now - st.last));
+        st.last = now;
+        // Light exponential ease: fast start, soft landing.
+        const ease = 1 - Math.exp(-dt / 110);
+        const diffTop = st.targetTop - curTop;
+        const diffLeft = st.targetLeft - curLeft;
+        if (Math.abs(diffTop) < 0.5 && Math.abs(diffLeft) < 0.5) {
+          el.scrollTop = st.targetTop;
+          el.scrollLeft = st.targetLeft;
+          stopEase(el, st);
+          return;
+        }
+        // scrollTop is whole pixels in some engines. Move at least 1px while
+        // far from the target so the last pixels never get stuck.
+        const nextTop = Math.abs(diffTop) < 0.5 ? curTop : curTop + easeStep(diffTop * ease, diffTop);
+        const nextLeft = Math.abs(diffLeft) < 0.5 ? curLeft : curLeft + easeStep(diffLeft * ease, diffLeft);
+        el.scrollTop = nextTop;
+        el.scrollLeft = nextLeft;
+        st.appliedTop = el.scrollTop;
+        st.appliedLeft = el.scrollLeft;
+        st.raf = requestAnimationFrame(step);
+      };
+      st.raf = requestAnimationFrame(step);
+    },
+    { passive: false }
+  );
+
+  // Dragging a scrollbar cancels the running ease.
+  document.addEventListener('pointerdown', (event) => {
+    if (!(event.target instanceof Element)) return;
+    const found = scrollableTarget(event.target);
+    if (!found) return;
+    const st = states.get(found.el);
+    if (st && st.active) stopEase(found.el, st);
+  });
+}
+
 let uptimeTimer = null;
 function startTicker() {
   if (uptimeTimer) clearInterval(uptimeTimer);
@@ -2721,6 +3994,7 @@ function refreshLanguageUI() {
       ? t('dialog.editTitle', { name: project?.name || definition?.name || '' })
       : t('dialog.newTitle');
     markBusy(dom.projectSubmitBtn.disabled);
+    syncRuntimeUI();
   }
 }
 
@@ -2729,6 +4003,8 @@ window.HostI18n.onChange(refreshLanguageUI);
 
 Stickers.init();
 bindEvents();
+initCursorGlow();
+initSmoothScroll();
 initSystemCenter();
 positionStreamPill(true);
 if (document.fonts && document.fonts.ready) {
