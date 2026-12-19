@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import http from 'node:http';
+import { execFileSync } from 'node:child_process';
 import { WebSocket } from 'ws';
 import { ConfigStore } from '../lib/config-store.js';
 import { ProjectManager } from '../lib/manager.js';
@@ -112,6 +113,33 @@ async function waitFor(check, timeoutMs = 5000) {
   }
 }
 
+function findPythonForTest() {
+  const candidates =
+    process.platform === 'win32'
+      ? [
+          ['py', ['-3']],
+          ['python', []],
+          ['python3', []]
+        ]
+      : [
+          ['python3', []],
+          ['python', []]
+        ];
+  for (const [command, prefix] of candidates) {
+    try {
+      execFileSync(command, [...prefix, '--version'], {
+        stdio: 'ignore',
+        windowsHide: true,
+        timeout: 5000
+      });
+      return { command, prefix };
+    } catch {
+      // Try the next candidate.
+    }
+  }
+  return null;
+}
+
 async function createPanel(options = {}) {
   const { password = '', server = {}, extra = {} } = options;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'earthhost-test-'));
@@ -177,6 +205,110 @@ test('DNS rebinding: non-local Host is rejected on HTTP and WebSocket', async ()
 
     const helloLocalhost = await wsFirstMessage(ctx.port, `localhost:${ctx.port}`);
     assert.equal(helloLocalhost.type, 'hello');
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('python projects run with runtime python, keep it on edit and reject unknown runtimes', async (t) => {
+  if (!findPythonForTest()) {
+    t.skip('Python 3 is not installed on this machine');
+    return;
+  }
+
+  const ctx = await createPanel();
+  try {
+    const out = path.join(ctx.dir, 'py-out.txt');
+    fs.writeFileSync(
+      path.join(ctx.dir, 'app', 'main.py'),
+      `import sys, time\nopen(${JSON.stringify(out)}, 'w').write('hello ' + sys.version.split()[0])\nwhile True:\n    time.sleep(1)\n`
+    );
+    const added = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/projects',
+      body: {
+        id: 'py',
+        name: 'Py',
+        runtime: 'python',
+        script: 'main.py',
+        cwd: path.join(ctx.dir, 'app'),
+        restart: { enabled: false }
+      }
+    });
+    assert.equal(added.status, 201);
+    assert.equal(added.json.project.runtime, 'python');
+
+    const started = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/projects/py/start',
+      body: {}
+    });
+    assert.equal(started.status, 200);
+
+    await waitFor(() => fs.existsSync(out) && fs.readFileSync(out, 'utf8').startsWith('hello 3'));
+    const state = await request(ctx.port, { path: '/api/state' });
+    const py = state.json.state.find((item) => item.id === 'py');
+    assert.equal(py.status, 'running');
+    assert.equal(py.runtime, 'python');
+
+    // Editing without runtime keeps python.
+    const edited = await request(ctx.port, {
+      method: 'PUT',
+      path: '/api/projects/py',
+      body: {
+        name: 'Py 2',
+        script: 'main.py',
+        cwd: path.join(ctx.dir, 'app'),
+        restart: { enabled: false }
+      }
+    });
+    assert.equal(edited.status, 200);
+    assert.equal(edited.json.project.runtime, 'python');
+
+    const bad = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/projects',
+      body: {
+        id: 'bad',
+        name: 'Bad',
+        runtime: 'ruby',
+        script: 'main.py',
+        cwd: path.join(ctx.dir, 'app')
+      }
+    });
+    assert.equal(bad.status, 400);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('uploads detect the python runtime from .py files and folders', async () => {
+  const ctx = await createPanel();
+  try {
+    const encode = (text) => Buffer.from(text, 'utf8').toString('base64');
+    const single = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/uploads',
+      body: { name: 'app.py', data: encode('print("hi")\n') }
+    });
+    assert.equal(single.status, 201);
+    assert.equal(single.json.file, 'app.py');
+    assert.equal(single.json.runtime, 'python');
+
+    const folder = await request(ctx.port, {
+      method: 'POST',
+      path: '/api/uploads',
+      body: {
+        name: 'pyproj',
+        files: [
+          { path: 'helper.py', data: encode('def hi():\n    return 1\n') },
+          { path: 'index.py', data: encode('print("hi")\n') }
+        ]
+      }
+    });
+    assert.equal(folder.status, 201);
+    assert.equal(folder.json.file, 'index.py');
+    assert.equal(folder.json.runtime, 'python');
   } finally {
     await ctx.close();
   }
