@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Globalization;
 using System.IO.Compression;
 using System.Reflection;
 using System.Text;
@@ -25,6 +26,14 @@ static class InstallerProgram
     const string ExeName = "NodeHostPanel.exe";
     const string UninstallExeName = "uninstall.exe";
     const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\EarthHost";
+
+    // Follow the Windows display language: Arabic if Windows UI is Arabic, else English.
+    public static bool IsArabic = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar";
+
+    static string T(string en, string ar)
+    {
+        return IsArabic ? ar : en;
+    }
 
     static string DefaultDir()
     {
@@ -53,6 +62,13 @@ static class InstallerProgram
         bool silent = false;
         bool uninstall = false;
         bool noLaunch = false;
+        string langArg = ArgValue(args, "--lang") ?? ArgValue(args, "/lang");
+        if (!string.IsNullOrEmpty(langArg))
+        {
+            langArg = langArg.ToLowerInvariant();
+            if (langArg.StartsWith("ar")) IsArabic = true;
+            else if (langArg.StartsWith("en")) IsArabic = false;
+        }
         foreach (string a in args)
         {
             string l = a.ToLowerInvariant();
@@ -144,9 +160,9 @@ static class InstallerProgram
         {
             if (n.EndsWith("EarthHost.app.zip", StringComparison.OrdinalIgnoreCase)) { resName = n; break; }
         }
-        if (resName == null) throw new Exception("حزمة التطبيق المدمجة غير موجودة في المثبّت.");
+        if (resName == null) throw new Exception(T("The embedded application bundle is missing from the installer.", "حزمة التطبيق المدمجة غير موجودة في المثبّت."));
 
-        progress("جارٍ استخراج الملفات...", 0);
+        progress(T("Extracting files...", "جارٍ استخراج الملفات..."), 0);
         using (Stream rs = asm.GetManifestResourceStream(resName))
         using (ZipArchive archive = new ZipArchive(rs, ZipArchiveMode.Read))
         {
@@ -177,7 +193,7 @@ static class InstallerProgram
                 if (percent != lastPercent && (percent > lastPercent))
                 {
                     lastPercent = percent;
-                    progress("جارٍ استخراج الملفات...", percent);
+                    progress(T("Extracting files...", "جارٍ استخراج الملفات..."), percent);
                 }
             }
         }
@@ -192,7 +208,7 @@ static class InstallerProgram
         }
         catch { }
 
-        progress("جارٍ إنشاء الاختصارات...", 86);
+        progress(T("Creating shortcuts...", "جارٍ إنشاء الاختصارات..."), 86);
         string appExe = Path.Combine(targetDir, ExeName);
         if (desktopShortcut)
         {
@@ -225,7 +241,7 @@ static class InstallerProgram
             catch { }
         }
 
-        progress("جارٍ تسجيل التطبيق...", 94);
+        progress(T("Registering the application...", "جارٍ تسجيل التطبيق..."), 94);
         try
         {
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(UninstallKeyPath))
@@ -242,7 +258,7 @@ static class InstallerProgram
         }
         catch { }
 
-        progress("تم التثبيت.", 100);
+        progress(T("Installation complete.", "تم التثبيت."), 100);
     }
 
     // ---------------------------------------------------------------------
@@ -269,7 +285,7 @@ static class InstallerProgram
             catch (Exception ex)
             {
                 if (!silent)
-                    MessageBox.Show("تعذّر بدء إلغاء التثبيت: " + ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show(T("Could not start uninstall: ", "تعذّر بدء إلغاء التثبيت: ") + ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
         }
@@ -320,7 +336,7 @@ static class InstallerProgram
         catch { }
 
         if (!silent)
-            MessageBox.Show("تم إلغاء تثبيت " + AppName + ".", AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(T("Uninstalled " + AppName + ".", "تم إلغاء تثبيت " + AppName + "."), AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
         return 0;
     }
 
@@ -354,51 +370,17 @@ static class InstallerProgram
 }
 
 // ---------------------------------------------------------------------
-// Wizard UI (Inno Setup style)
+// Wizard UI (Inno Setup style, follows the Windows display language)
 // ---------------------------------------------------------------------
 class SetupForm : Form
 {
     const string AppVersionText = "1.0.0";
-    const string WindowTitle = "Setup - EarthHost " + AppVersionText;
+    readonly string windowTitle;
 
-    const string LicenseText =
-        "EarthHost " + AppVersionText + "\r\n\r\n" +
-        "No telemetry: this app collects no analytics and sends no usage data.\r\n\r\n" +
-        "MIT License\r\n\r\n" +
-        "Copyright (c) 2026 EarthHost contributors\r\n\r\n" +
-        "Permission is hereby granted, free of charge, to any person obtaining a copy\r\n" +
-        "of this software and associated documentation files (the \"Software\"), to deal\r\n" +
-        "in the Software without restriction, including without limitation the rights\r\n" +
-        "to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\r\n" +
-        "copies of the Software, and to permit persons to whom the Software is\r\n" +
-        "furnished to do so, subject to the following conditions:\r\n\r\n" +
-        "The above copyright notice and this permission notice shall be included in all\r\n" +
-        "copies or substantial portions of the Software.\r\n\r\n" +
-        "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\r\n" +
-        "IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\r\n" +
-        "FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\r\n" +
-        "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\r\n" +
-        "LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\r\n" +
-        "OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\r\n" +
-        "SOFTWARE.";
-
-    // Pages: 0 license, 1 destination, 2 tasks, 3 ready, 4 installing, 5 finish.
-    readonly string[] headlines = {
-        "License Agreement",
-        "Select Destination Location",
-        "Select Additional Tasks",
-        "Ready to Install",
-        "Installing",
-        "Completing the EarthHost Setup Wizard"
-    };
-    readonly string[] subtitles = {
-        "Please read the following important information before continuing.",
-        "Where should EarthHost be installed?",
-        "Which additional tasks should be performed?",
-        "Setup is now ready to begin installing EarthHost on your computer.",
-        "Please wait while Setup installs EarthHost on your computer.",
-        "Setup has finished installing EarthHost on your computer."
-    };
+    readonly bool arabic;
+    readonly string licenseText;
+    readonly string[] headlines;
+    readonly string[] subtitles;
 
     readonly string defaultDir;
     readonly bool noLaunch;
@@ -434,12 +416,61 @@ class SetupForm : Form
     int lastPercent = -1;
     bool installing;
 
+    string T(string en, string ar)
+    {
+        return arabic ? ar : en;
+    }
+
     public SetupForm(string targetDir, bool noLaunchFlag)
     {
         defaultDir = targetDir;
         noLaunch = noLaunchFlag;
+        arabic = InstallerProgram.IsArabic;
 
-        Text = WindowTitle;
+        windowTitle = T("Setup - EarthHost " + AppVersionText, "إعداد - EarthHost " + AppVersionText);
+
+        licenseText =
+            "EarthHost " + AppVersionText + "\r\n\r\n" +
+            T("No telemetry: this app collects no analytics and sends no usage data.",
+              "بلا تتبّع: لا يجمع هذا التطبيق أي تحليلات ولا يرسل أي بيانات استخدام.") + "\r\n\r\n" +
+            "MIT License\r\n\r\n" +
+            T("Copyright (c) 2026 EarthHost contributors", "حقوق النشر (c) 2026 مساهمو EarthHost") + "\r\n\r\n" +
+            "Permission is hereby granted, free of charge, to any person obtaining a copy\r\n" +
+            "of this software and associated documentation files (the \"Software\"), to deal\r\n" +
+            "in the Software without restriction, including without limitation the rights\r\n" +
+            "to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\r\n" +
+            "copies of the Software, and to permit persons to whom the Software is\r\n" +
+            "furnished to do so, subject to the following conditions:\r\n\r\n" +
+            "The above copyright notice and this permission notice shall be included in all\r\n" +
+            "copies or substantial portions of the Software.\r\n\r\n" +
+            "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\r\n" +
+            "IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\r\n" +
+            "FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\r\n" +
+            "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\r\n" +
+            "LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\r\n" +
+            "OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\r\n" +
+            "SOFTWARE.";
+
+        headlines = new string[]
+        {
+            T("License Agreement", "اتفاقية الترخيص"),
+            T("Select Destination Location", "اختر مجلد التثبيت"),
+            T("Select Additional Tasks", "اختر المهام الإضافية"),
+            T("Ready to Install", "جاهز للتثبيت"),
+            T("Installing", "جارٍ التثبيت"),
+            T("Completing the EarthHost Setup Wizard", "اكتمل معالج إعداد EarthHost")
+        };
+        subtitles = new string[]
+        {
+            T("Please read the following important information before continuing.", "اقرأ المعلومات المهمة التالية قبل المتابعة."),
+            T("Where should EarthHost be installed?", "أين تريد تثبيت EarthHost؟"),
+            T("Which additional tasks should be performed?", "ما المهام الإضافية التي تريد تنفيذها؟"),
+            T("Setup is now ready to begin installing EarthHost on your computer.", "الإعداد جاهز الآن لبدء تثبيت EarthHost على جهازك."),
+            T("Please wait while Setup installs EarthHost on your computer.", "يُرجى الانتظار أثناء تثبيت EarthHost على جهازك."),
+            T("Setup has finished installing EarthHost on your computer.", "انتهى الإعداد من تثبيت EarthHost على جهازك.")
+        };
+
+        Text = windowTitle;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -447,6 +478,10 @@ class SetupForm : Form
         ClientSize = new Size(500, 360);
         Font = new Font("Segoe UI", 9f);
         BackColor = Color.White;
+        if (arabic)
+        {
+            RightToLeft = RightToLeft.Yes;
+        }
 
         // Header
         Panel header = new Panel();
@@ -493,19 +528,19 @@ class SetupForm : Form
 
         cancelBtn = new Button();
         cancelBtn.Size = new Size(78, 26);
-        cancelBtn.Text = "Cancel";
+        cancelBtn.Text = T("Cancel", "إلغاء");
         cancelBtn.Click += delegate { Close(); };
         nav.Controls.Add(cancelBtn);
 
         nextBtn = new Button();
         nextBtn.Size = new Size(78, 26);
-        nextBtn.Text = "Next >";
+        nextBtn.Text = T("Next >", "التالي >");
         nextBtn.Click += delegate { OnNext(); };
         nav.Controls.Add(nextBtn);
 
         backBtn = new Button();
         backBtn.Size = new Size(78, 26);
-        backBtn.Text = "< Back";
+        backBtn.Text = T("< Back", "< السابق");
         backBtn.Click += delegate { OnBack(); };
         nav.Controls.Add(backBtn);
 
@@ -549,7 +584,7 @@ class SetupForm : Form
         return p;
     }
 
-    static Label MakeLabel(string text, int x, int y, int w, int h)
+    Label MakeLabel(string text, int x, int y, int w, int h)
     {
         Label l = new Label();
         l.AutoSize = false;
@@ -563,7 +598,8 @@ class SetupForm : Form
     {
         pageLicense = NewPage();
         pageLicense.Controls.Add(MakeLabel(
-            "Please read the following License Agreement. You must accept the terms of this agreement before continuing with the installation.",
+            T("Please read the following License Agreement. You must accept the terms of this agreement before continuing with the installation.",
+              "اقرأ اتفاقية الترخيص التالية. يجب أن توافق على شروطها قبل متابعة التثبيت."),
             16, 10, 468, 34));
 
         TextBox licBox = new TextBox();
@@ -573,13 +609,13 @@ class SetupForm : Form
         licBox.Location = new Point(16, 48);
         licBox.Size = new Size(468, 142);
         licBox.BackColor = Color.White;
-        licBox.Text = LicenseText;
+        licBox.Text = licenseText;
         pageLicense.Controls.Add(licBox);
 
         acceptRadio = new RadioButton();
         acceptRadio.AutoSize = true;
         acceptRadio.Location = new Point(16, 200);
-        acceptRadio.Text = "I accept the agreement";
+        acceptRadio.Text = T("I accept the agreement", "أوافق على الاتفاقية");
         acceptRadio.CheckedChanged += delegate
         {
             if (page == 0) nextBtn.Enabled = acceptRadio.Checked;
@@ -589,7 +625,7 @@ class SetupForm : Form
         declineRadio = new RadioButton();
         declineRadio.AutoSize = true;
         declineRadio.Location = new Point(16, 222);
-        declineRadio.Text = "I do not accept the agreement";
+        declineRadio.Text = T("I do not accept the agreement", "لا أوافق على الاتفاقية");
         declineRadio.Checked = true;
         pageLicense.Controls.Add(declineRadio);
     }
@@ -598,10 +634,11 @@ class SetupForm : Form
     {
         pageDest = NewPage();
         pageDest.Controls.Add(MakeLabel(
-            "Setup will install EarthHost into the following folder.",
+            T("Setup will install EarthHost into the following folder.", "سيتم تثبيت EarthHost في المجلد التالي."),
             16, 10, 468, 20));
         pageDest.Controls.Add(MakeLabel(
-            "To continue, click Next. If you would like to select a different folder, click Browse.",
+            T("To continue, click Next. If you would like to select a different folder, click Browse.",
+              "للمتابعة اضغط التالي. لاختيار مجلد آخر اضغط استعراض."),
             16, 32, 468, 32));
 
         dirBox = new TextBox();
@@ -613,11 +650,11 @@ class SetupForm : Form
         Button browse = new Button();
         browse.Location = new Point(396, 75);
         browse.Size = new Size(88, 26);
-        browse.Text = "Browse...";
+        browse.Text = T("Browse...", "استعراض...");
         browse.Click += delegate
         {
             FolderBrowserDialog dlg = new FolderBrowserDialog();
-            dlg.Description = "Select the folder where EarthHost will be installed";
+            dlg.Description = T("Select the folder where EarthHost will be installed", "اختر المجلد الذي سيُثبَّت فيه EarthHost");
             dlg.ShowNewFolderButton = true;
             try
             {
@@ -636,7 +673,8 @@ class SetupForm : Form
         pageDest.Controls.Add(browse);
 
         pageDest.Controls.Add(MakeLabel(
-            "At least 30 MB of free disk space is required.\r\nNo administrator rights are needed for the default folder.",
+            T("At least 30 MB of free disk space is required.\r\nNo administrator rights are needed for the default folder.",
+              "يلزم 30 ميغابايت على الأقل من المساحة الفارغة.\r\nالمجلد الافتراضي لا يحتاج صلاحيات مدير."),
             16, 116, 468, 40));
     }
 
@@ -644,27 +682,28 @@ class SetupForm : Form
     {
         pageTasks = NewPage();
         pageTasks.Controls.Add(MakeLabel(
-            "Select the additional tasks you would like Setup to perform while installing EarthHost, then click Next.",
+            T("Select the additional tasks you would like Setup to perform while installing EarthHost, then click Next.",
+              "اختر المهام الإضافية التي تريد أن ينفذها الإعداد أثناء تثبيت EarthHost، ثم اضغط التالي."),
             16, 10, 468, 34));
 
         desktopBox = new CheckBox();
         desktopBox.AutoSize = true;
         desktopBox.Location = new Point(16, 60);
-        desktopBox.Text = "Create a desktop shortcut";
+        desktopBox.Text = T("Create a desktop shortcut", "إنشاء اختصار على سطح المكتب");
         desktopBox.Checked = true;
         pageTasks.Controls.Add(desktopBox);
 
         startMenuBox = new CheckBox();
         startMenuBox.AutoSize = true;
         startMenuBox.Location = new Point(16, 88);
-        startMenuBox.Text = "Create a Start Menu folder";
+        startMenuBox.Text = T("Create a Start Menu folder", "إنشاء مجلد في قائمة ابدأ");
         startMenuBox.Checked = true;
         pageTasks.Controls.Add(startMenuBox);
 
         startupBox = new CheckBox();
         startupBox.AutoSize = true;
         startupBox.Location = new Point(16, 116);
-        startupBox.Text = "Start EarthHost when Windows starts";
+        startupBox.Text = T("Start EarthHost when Windows starts", "تشغيل EarthHost مع بدء تشغيل Windows");
         startupBox.Checked = false;
         pageTasks.Controls.Add(startupBox);
     }
@@ -673,7 +712,8 @@ class SetupForm : Form
     {
         pageReady = NewPage();
         pageReady.Controls.Add(MakeLabel(
-            "Click Install to continue with the installation, or click Back if you want to review or change any settings.",
+            T("Click Install to continue with the installation, or click Back if you want to review or change any settings.",
+              "اضغط تثبيت للمتابعة، أو اضغط السابق لمراجعة الإعدادات أو تغييرها."),
             16, 10, 468, 34));
 
         summaryBox = new TextBox();
@@ -689,9 +729,9 @@ class SetupForm : Form
     void BuildInstallPage()
     {
         pageInstall = NewPage();
-        pageInstall.Controls.Add(MakeLabel("Installing", 16, 10, 468, 20));
+        pageInstall.Controls.Add(MakeLabel(T("Installing", "جارٍ التثبيت"), 16, 10, 468, 20));
 
-        statusLabel = MakeLabel("Please wait...", 16, 40, 468, 22);
+        statusLabel = MakeLabel(T("Please wait...", "يُرجى الانتظار..."), 16, 40, 468, 22);
         pageInstall.Controls.Add(statusLabel);
 
         bar = new ProgressBar();
@@ -706,13 +746,14 @@ class SetupForm : Form
     {
         pageFinish = NewPage();
         pageFinish.Controls.Add(MakeLabel(
-            "EarthHost has been installed on your computer.\r\n\r\nClick Finish to exit Setup.",
+            T("EarthHost has been installed on your computer.\r\n\r\nClick Finish to exit Setup.",
+              "تم تثبيت EarthHost على جهازك.\r\n\r\nاضغط إنهاء لإغلاق الإعداد."),
             16, 10, 468, 60));
 
         launchBox = new CheckBox();
         launchBox.AutoSize = true;
         launchBox.Location = new Point(16, 90);
-        launchBox.Text = "Launch EarthHost";
+        launchBox.Text = T("Launch EarthHost", "تشغيل EarthHost");
         launchBox.Checked = !noLaunch;
         pageFinish.Controls.Add(launchBox);
     }
@@ -735,23 +776,23 @@ class SetupForm : Form
         nextBtn.Visible = index != 4;
         if (index == 0)
         {
-            nextBtn.Text = "Next >";
+            nextBtn.Text = T("Next >", "التالي >");
             nextBtn.Enabled = acceptRadio.Checked;
         }
         else if (index == 1 || index == 2)
         {
-            nextBtn.Text = "Next >";
+            nextBtn.Text = T("Next >", "التالي >");
             nextBtn.Enabled = true;
         }
         else if (index == 3)
         {
-            nextBtn.Text = "Install";
+            nextBtn.Text = T("Install", "تثبيت");
             nextBtn.Enabled = true;
             RefreshSummary();
         }
         else if (index == 5)
         {
-            nextBtn.Text = "Finish";
+            nextBtn.Text = T("Finish", "إنهاء");
             nextBtn.Enabled = true;
         }
         LayoutButtons();
@@ -760,13 +801,13 @@ class SetupForm : Form
     void RefreshSummary()
     {
         StringBuilder sb = new StringBuilder();
-        sb.AppendLine("Destination location:");
+        sb.AppendLine(T("Destination location:", "مجلد التثبيت:"));
         sb.AppendLine("   " + dirBox.Text);
         sb.AppendLine();
-        sb.AppendLine("Additional tasks:");
-        if (desktopBox.Checked) sb.AppendLine("   Create a desktop shortcut");
-        if (startMenuBox.Checked) sb.AppendLine("   Create a Start Menu folder");
-        if (startupBox.Checked) sb.AppendLine("   Start EarthHost when Windows starts");
+        sb.AppendLine(T("Additional tasks:", "المهام الإضافية:"));
+        if (desktopBox.Checked) sb.AppendLine("   " + T("Create a desktop shortcut", "إنشاء اختصار على سطح المكتب"));
+        if (startMenuBox.Checked) sb.AppendLine("   " + T("Create a Start Menu folder", "إنشاء مجلد في قائمة ابدأ"));
+        if (startupBox.Checked) sb.AppendLine("   " + T("Start EarthHost when Windows starts", "تشغيل EarthHost مع بدء تشغيل Windows"));
         summaryBox.Text = sb.ToString();
     }
 
@@ -783,7 +824,7 @@ class SetupForm : Form
             string dir = dirBox.Text.Trim();
             if (dir.Length == 0)
             {
-                MessageBox.Show(this, "Select the installation folder first.", "EarthHost Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, T("Select the installation folder first.", "اختر مجلد التثبيت أولاً."), windowTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             try
@@ -793,7 +834,7 @@ class SetupForm : Form
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Invalid path: " + ex.Message, "EarthHost Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, T("Invalid path: ", "مسار غير صالح: ") + ex.Message, windowTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             dirBox.Text = dir;
@@ -858,7 +899,7 @@ class SetupForm : Form
                     BeginInvoke((Action)delegate
                     {
                         installing = false;
-                        statusLabel.Text = "Done.";
+                        statusLabel.Text = T("Done.", "تم.");
                         bar.Value = 100;
                         ShowPage(5);
                     });
@@ -872,7 +913,7 @@ class SetupForm : Form
                     BeginInvoke((Action)delegate
                     {
                         installing = false;
-                        MessageBox.Show(this, "Installation failed: " + ex.Message, "EarthHost Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        MessageBox.Show(this, T("Installation failed: ", "فشل التثبيت: ") + ex.Message, windowTitle, MessageBoxButtons.OK, MessageBoxIcon.Error);
                         ShowPage(3);
                     });
                 }
