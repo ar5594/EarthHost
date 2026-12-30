@@ -5,6 +5,7 @@ using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -353,177 +354,270 @@ static class InstallerProgram
 }
 
 // ---------------------------------------------------------------------
-// Wizard UI
+// Wizard UI (Inno Setup style)
 // ---------------------------------------------------------------------
 class SetupForm : Form
 {
+    const string AppVersionText = "1.0.0";
+    const string WindowTitle = "Setup - EarthHost " + AppVersionText;
+
     const string LicenseText =
-        "EarthHost - برنامج مجاني ومفتوح المصدر بترخيص MIT.\r\n\r\n" +
-        "يُسمح لك باستخدام البرنامج ونسخه وتعديله وتوزيعه دون قيود، بشرط الاحتفاظ بإشعار حقوق النشر والترخيص.\r\n\r\n" +
-        "البرنامج يُقدَّم كما هو، دون أي ضمان صريح أو ضمني. أنت مسؤول عن المشاريع التي تشغّلها وعن إعدادات الأمان على جهازك.\r\n\r\n" +
-        "المتطلبات: Windows 10/11، Node.js 20 أو أحدث، وWebView2 Runtime.\r\n\r\n" +
-        "بالضغط على \"أوافق\" أنت تقبل شروط الترخيص أعلاه.";
+        "EarthHost " + AppVersionText + "\r\n\r\n" +
+        "No telemetry: this app collects no analytics and sends no usage data.\r\n\r\n" +
+        "MIT License\r\n\r\n" +
+        "Copyright (c) 2026 EarthHost contributors\r\n\r\n" +
+        "Permission is hereby granted, free of charge, to any person obtaining a copy\r\n" +
+        "of this software and associated documentation files (the \"Software\"), to deal\r\n" +
+        "in the Software without restriction, including without limitation the rights\r\n" +
+        "to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\r\n" +
+        "copies of the Software, and to permit persons to whom the Software is\r\n" +
+        "furnished to do so, subject to the following conditions:\r\n\r\n" +
+        "The above copyright notice and this permission notice shall be included in all\r\n" +
+        "copies or substantial portions of the Software.\r\n\r\n" +
+        "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\r\n" +
+        "IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\r\n" +
+        "FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\r\n" +
+        "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\r\n" +
+        "LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\r\n" +
+        "OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\r\n" +
+        "SOFTWARE.";
+
+    // Pages: 0 license, 1 destination, 2 tasks, 3 ready, 4 installing, 5 finish.
+    readonly string[] headlines = {
+        "License Agreement",
+        "Select Destination Location",
+        "Select Additional Tasks",
+        "Ready to Install",
+        "Installing",
+        "Completing the EarthHost Setup Wizard"
+    };
+    readonly string[] subtitles = {
+        "Please read the following important information before continuing.",
+        "Where should EarthHost be installed?",
+        "Which additional tasks should be performed?",
+        "Setup is now ready to begin installing EarthHost on your computer.",
+        "Please wait while Setup installs EarthHost on your computer.",
+        "Setup has finished installing EarthHost on your computer."
+    };
 
     readonly string defaultDir;
     readonly bool noLaunch;
-    readonly string[] titles = {
-        "اتفاقية الترخيص",
-        "مجلد التثبيت",
-        "جارٍ التثبيت",
-        "اكتمل التثبيت"
-    };
 
-    Label titleLabel;
+    Label headlineLabel;
     Label subtitleLabel;
+    Panel body;
+    Panel nav;
+
     Panel pageLicense;
-    Panel pageFolder;
-    Panel pageProgress;
+    Panel pageDest;
+    Panel pageTasks;
+    Panel pageReady;
+    Panel pageInstall;
     Panel pageFinish;
-    CheckBox acceptBox;
+
+    RadioButton acceptRadio;
+    RadioButton declineRadio;
     TextBox dirBox;
     CheckBox desktopBox;
     CheckBox startMenuBox;
     CheckBox startupBox;
-    CheckBox launchBox;
+    TextBox summaryBox;
     ProgressBar bar;
     Label statusLabel;
-    Label finishLabel;
+    CheckBox launchBox;
+
     Button nextBtn;
     Button backBtn;
     Button cancelBtn;
 
     int page = 0;
-    int lastPercent = 0;
+    int lastPercent = -1;
     bool installing;
-    bool cancelled;
 
     public SetupForm(string targetDir, bool noLaunchFlag)
     {
         defaultDir = targetDir;
         noLaunch = noLaunchFlag;
 
-        Text = "معالج تثبيت EarthHost";
-        RightToLeft = RightToLeft.Yes;
-        RightToLeftLayout = true;
-        FormBorderStyle = FormBorderStyle.FixedSingle;
+        Text = WindowTitle;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
+        MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(600, 400);
-        Font = new Font("Segoe UI", 10f);
+        ClientSize = new Size(500, 360);
+        Font = new Font("Segoe UI", 9f);
         BackColor = Color.White;
 
+        // Header
         Panel header = new Panel();
-        header.Dock = DockStyle.Top;
-        header.Height = 74;
-        header.BackColor = Color.FromArgb(12, 46, 68);
+        header.Location = new Point(0, 0);
+        header.Size = new Size(500, 64);
+        header.BackColor = Color.White;
         Controls.Add(header);
 
-        titleLabel = new Label();
-        titleLabel.AutoSize = false;
-        titleLabel.Location = new Point(24, 14);
-        titleLabel.Size = new Size(552, 26);
-        titleLabel.Font = new Font("Segoe UI", 14f, FontStyle.Bold);
-        titleLabel.ForeColor = Color.White;
-        titleLabel.Text = "معالج تثبيت EarthHost";
-        header.Controls.Add(titleLabel);
+        headlineLabel = new Label();
+        headlineLabel.AutoSize = false;
+        headlineLabel.Location = new Point(16, 12);
+        headlineLabel.Size = new Size(410, 24);
+        headlineLabel.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
+        headlineLabel.Text = headlines[0];
+        header.Controls.Add(headlineLabel);
 
         subtitleLabel = new Label();
         subtitleLabel.AutoSize = false;
-        subtitleLabel.Location = new Point(24, 42);
-        subtitleLabel.Size = new Size(552, 22);
-        subtitleLabel.ForeColor = Color.FromArgb(178, 214, 236);
-        subtitleLabel.Text = titles[0];
+        subtitleLabel.Location = new Point(16, 36);
+        subtitleLabel.Size = new Size(410, 20);
+        subtitleLabel.ForeColor = Color.FromArgb(90, 90, 90);
+        subtitleLabel.Text = subtitles[0];
         header.Controls.Add(subtitleLabel);
 
-        Panel nav = new Panel();
-        nav.Dock = DockStyle.Bottom;
-        nav.Height = 56;
-        nav.BackColor = Color.FromArgb(245, 247, 249);
+        PictureBox iconBox = new PictureBox();
+        iconBox.Location = new Point(432, 6);
+        iconBox.Size = new Size(52, 52);
+        iconBox.SizeMode = PictureBoxSizeMode.CenterImage;
+        try
+        {
+            Icon exeIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            if (exeIcon != null) iconBox.Image = exeIcon.ToBitmap();
+        }
+        catch { }
+        header.Controls.Add(iconBox);
+
+        // Bottom button bar
+        nav = new Panel();
+        nav.Location = new Point(0, 314);
+        nav.Size = new Size(500, 46);
+        nav.BackColor = Color.FromArgb(240, 240, 240);
+        nav.BorderStyle = BorderStyle.FixedSingle;
         Controls.Add(nav);
 
+        cancelBtn = new Button();
+        cancelBtn.Size = new Size(78, 26);
+        cancelBtn.Text = "Cancel";
+        cancelBtn.Click += delegate { Close(); };
+        nav.Controls.Add(cancelBtn);
+
         nextBtn = new Button();
-        nextBtn.Size = new Size(120, 34);
-        nextBtn.Location = new Point(24, 11);
-        nextBtn.Text = "التالي";
-        nextBtn.BackColor = Color.FromArgb(47, 191, 113);
-        nextBtn.ForeColor = Color.FromArgb(4, 21, 38);
-        nextBtn.FlatStyle = FlatStyle.Flat;
-        nextBtn.FlatAppearance.BorderSize = 0;
+        nextBtn.Size = new Size(78, 26);
+        nextBtn.Text = "Next >";
         nextBtn.Click += delegate { OnNext(); };
         nav.Controls.Add(nextBtn);
 
         backBtn = new Button();
-        backBtn.Size = new Size(100, 34);
-        backBtn.Location = new Point(154, 11);
-        backBtn.Text = "السابق";
+        backBtn.Size = new Size(78, 26);
+        backBtn.Text = "< Back";
         backBtn.Click += delegate { OnBack(); };
         nav.Controls.Add(backBtn);
 
-        cancelBtn = new Button();
-        cancelBtn.Size = new Size(100, 34);
-        cancelBtn.Location = new Point(nav.Width - 124, 11);
-        cancelBtn.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-        cancelBtn.Text = "إلغاء";
-        cancelBtn.Click += delegate { OnCancel(); };
-        nav.Controls.Add(cancelBtn);
-        nav.Resize += delegate
-        {
-            cancelBtn.Location = new Point(nav.ClientSize.Width - cancelBtn.Width - 24, 11);
-        };
+        nav.Resize += delegate { LayoutButtons(); };
+        LayoutButtons();
 
-        // --- Page 0: license ---
+        // Body container
+        body = new Panel();
+        body.Location = new Point(0, 64);
+        body.Size = new Size(500, 250);
+        body.BackColor = Color.White;
+        Controls.Add(body);
+
+        BuildLicensePage();
+        BuildDestinationPage();
+        BuildTasksPage();
+        BuildReadyPage();
+        BuildInstallPage();
+        BuildFinishPage();
+
+        ShowPage(0);
+    }
+
+    void LayoutButtons()
+    {
+        int right = nav.ClientSize.Width - 10;
+        // From right to left: Cancel, Next, Back (mirrors the Inno Setup layout).
+        cancelBtn.Location = new Point(right - cancelBtn.Width, 10);
+        nextBtn.Location = new Point(cancelBtn.Left - 8 - nextBtn.Width, 10);
+        backBtn.Location = new Point(nextBtn.Left - 8 - backBtn.Width, 10);
+    }
+
+    Panel NewPage()
+    {
+        Panel p = new Panel();
+        p.Location = new Point(0, 0);
+        p.Size = new Size(500, 250);
+        p.BackColor = Color.White;
+        p.Visible = false;
+        body.Controls.Add(p);
+        return p;
+    }
+
+    static Label MakeLabel(string text, int x, int y, int w, int h)
+    {
+        Label l = new Label();
+        l.AutoSize = false;
+        l.Location = new Point(x, y);
+        l.Size = new Size(w, h);
+        l.Text = text;
+        return l;
+    }
+
+    void BuildLicensePage()
+    {
         pageLicense = NewPage();
-        Label licIntro = new Label();
-        licIntro.AutoSize = false;
-        licIntro.Location = new Point(24, 14);
-        licIntro.Size = new Size(552, 24);
-        licIntro.Text = "اقرأ شروط الترخيص ثم اختر \"أوافق\" للمتابعة.";
-        pageLicense.Controls.Add(licIntro);
+        pageLicense.Controls.Add(MakeLabel(
+            "Please read the following License Agreement. You must accept the terms of this agreement before continuing with the installation.",
+            16, 10, 468, 34));
 
         TextBox licBox = new TextBox();
         licBox.Multiline = true;
         licBox.ReadOnly = true;
         licBox.ScrollBars = ScrollBars.Vertical;
-        licBox.Location = new Point(24, 44);
-        licBox.Size = new Size(552, 226);
-        licBox.BackColor = Color.FromArgb(248, 250, 252);
-        licBox.RightToLeft = RightToLeft.Yes;
+        licBox.Location = new Point(16, 48);
+        licBox.Size = new Size(468, 142);
+        licBox.BackColor = Color.White;
         licBox.Text = LicenseText;
         pageLicense.Controls.Add(licBox);
 
-        acceptBox = new CheckBox();
-        acceptBox.AutoSize = true;
-        acceptBox.Location = new Point(24, 282);
-        acceptBox.Text = "أوافق على شروط الترخيص";
-        acceptBox.CheckedChanged += delegate
+        acceptRadio = new RadioButton();
+        acceptRadio.AutoSize = true;
+        acceptRadio.Location = new Point(16, 200);
+        acceptRadio.Text = "I accept the agreement";
+        acceptRadio.CheckedChanged += delegate
         {
-            if (page == 0) nextBtn.Enabled = acceptBox.Checked;
+            if (page == 0) nextBtn.Enabled = acceptRadio.Checked;
         };
-        pageLicense.Controls.Add(acceptBox);
+        pageLicense.Controls.Add(acceptRadio);
 
-        // --- Page 1: folder ---
-        pageFolder = NewPage();
-        Label dirLabel = new Label();
-        dirLabel.AutoSize = true;
-        dirLabel.Location = new Point(24, 24);
-        dirLabel.Text = "اختر المجلد الذي سيُثبَّت فيه EarthHost:";
-        pageFolder.Controls.Add(dirLabel);
+        declineRadio = new RadioButton();
+        declineRadio.AutoSize = true;
+        declineRadio.Location = new Point(16, 222);
+        declineRadio.Text = "I do not accept the agreement";
+        declineRadio.Checked = true;
+        pageLicense.Controls.Add(declineRadio);
+    }
+
+    void BuildDestinationPage()
+    {
+        pageDest = NewPage();
+        pageDest.Controls.Add(MakeLabel(
+            "Setup will install EarthHost into the following folder.",
+            16, 10, 468, 20));
+        pageDest.Controls.Add(MakeLabel(
+            "To continue, click Next. If you would like to select a different folder, click Browse.",
+            16, 32, 468, 32));
 
         dirBox = new TextBox();
-        dirBox.Location = new Point(24, 56);
-        dirBox.Size = new Size(440, 28);
+        dirBox.Location = new Point(16, 76);
+        dirBox.Size = new Size(372, 24);
         dirBox.Text = defaultDir;
-        dirBox.RightToLeft = RightToLeft.No;
-        pageFolder.Controls.Add(dirBox);
+        pageDest.Controls.Add(dirBox);
 
         Button browse = new Button();
-        browse.Location = new Point(474, 54);
-        browse.Size = new Size(102, 32);
-        browse.Text = "استعراض...";
+        browse.Location = new Point(396, 75);
+        browse.Size = new Size(88, 26);
+        browse.Text = "Browse...";
         browse.Click += delegate
         {
             FolderBrowserDialog dlg = new FolderBrowserDialog();
-            dlg.Description = "اختر مجلد التثبيت";
+            dlg.Description = "Select the folder where EarthHost will be installed";
             dlg.ShowNewFolderButton = true;
             try
             {
@@ -534,122 +628,146 @@ class SetupForm : Form
             if (dlg.ShowDialog(this) == DialogResult.OK)
             {
                 string chosen = dlg.SelectedPath;
-                // Put the app in its own subfolder unless the chosen folder already is it.
                 if (!string.Equals(Path.GetFileName(chosen.TrimEnd('\\')), "EarthHost", StringComparison.OrdinalIgnoreCase))
                     chosen = Path.Combine(chosen, "EarthHost");
                 dirBox.Text = chosen;
             }
         };
-        pageFolder.Controls.Add(browse);
+        pageDest.Controls.Add(browse);
 
-        Label hint = new Label();
-        hint.AutoSize = false;
-        hint.Location = new Point(24, 96);
-        hint.Size = new Size(552, 40);
-        hint.ForeColor = Color.FromArgb(90, 110, 128);
-        hint.Text = "يُفضَّل ترك المجلد الافتراضي (داخل حسابك) لأنه لا يحتاج صلاحيات مدير.";
-        pageFolder.Controls.Add(hint);
+        pageDest.Controls.Add(MakeLabel(
+            "At least 30 MB of free disk space is required.\r\nNo administrator rights are needed for the default folder.",
+            16, 116, 468, 40));
+    }
 
-        desktopBox = NewCheckBox("إنشاء اختصار على سطح المكتب", 150, true);
-        pageFolder.Controls.Add(desktopBox);
-        startMenuBox = NewCheckBox("إنشاء اختصار في قائمة ابدأ", 184, true);
-        pageFolder.Controls.Add(startMenuBox);
-        startupBox = NewCheckBox("تشغيل EarthHost مع بدء تشغيل Windows", 218, false);
-        pageFolder.Controls.Add(startupBox);
-        launchBox = NewCheckBox("تشغيل EarthHost بعد التثبيت", 252, !noLaunch);
-        pageFolder.Controls.Add(launchBox);
+    void BuildTasksPage()
+    {
+        pageTasks = NewPage();
+        pageTasks.Controls.Add(MakeLabel(
+            "Select the additional tasks you would like Setup to perform while installing EarthHost, then click Next.",
+            16, 10, 468, 34));
 
-        // --- Page 2: progress ---
-        pageProgress = NewPage();
-        statusLabel = new Label();
-        statusLabel.AutoSize = false;
-        statusLabel.Location = new Point(24, 24);
-        statusLabel.Size = new Size(552, 26);
-        statusLabel.Text = "جارٍ التثبيت...";
-        pageProgress.Controls.Add(statusLabel);
+        desktopBox = new CheckBox();
+        desktopBox.AutoSize = true;
+        desktopBox.Location = new Point(16, 60);
+        desktopBox.Text = "Create a desktop shortcut";
+        desktopBox.Checked = true;
+        pageTasks.Controls.Add(desktopBox);
+
+        startMenuBox = new CheckBox();
+        startMenuBox.AutoSize = true;
+        startMenuBox.Location = new Point(16, 88);
+        startMenuBox.Text = "Create a Start Menu folder";
+        startMenuBox.Checked = true;
+        pageTasks.Controls.Add(startMenuBox);
+
+        startupBox = new CheckBox();
+        startupBox.AutoSize = true;
+        startupBox.Location = new Point(16, 116);
+        startupBox.Text = "Start EarthHost when Windows starts";
+        startupBox.Checked = false;
+        pageTasks.Controls.Add(startupBox);
+    }
+
+    void BuildReadyPage()
+    {
+        pageReady = NewPage();
+        pageReady.Controls.Add(MakeLabel(
+            "Click Install to continue with the installation, or click Back if you want to review or change any settings.",
+            16, 10, 468, 34));
+
+        summaryBox = new TextBox();
+        summaryBox.Multiline = true;
+        summaryBox.ReadOnly = true;
+        summaryBox.ScrollBars = ScrollBars.Vertical;
+        summaryBox.Location = new Point(16, 52);
+        summaryBox.Size = new Size(468, 150);
+        summaryBox.BackColor = Color.White;
+        pageReady.Controls.Add(summaryBox);
+    }
+
+    void BuildInstallPage()
+    {
+        pageInstall = NewPage();
+        pageInstall.Controls.Add(MakeLabel("Installing", 16, 10, 468, 20));
+
+        statusLabel = MakeLabel("Please wait...", 16, 40, 468, 22);
+        pageInstall.Controls.Add(statusLabel);
 
         bar = new ProgressBar();
-        bar.Location = new Point(24, 60);
-        bar.Size = new Size(552, 26);
+        bar.Location = new Point(16, 72);
+        bar.Size = new Size(468, 24);
         bar.Minimum = 0;
         bar.Maximum = 100;
-        pageProgress.Controls.Add(bar);
+        pageInstall.Controls.Add(bar);
+    }
 
-        Label note = new Label();
-        note.AutoSize = false;
-        note.Location = new Point(24, 104);
-        note.Size = new Size(552, 48);
-        note.ForeColor = Color.FromArgb(90, 110, 128);
-        note.Text = "يُرجى الانتظار حتى انتهاء نسخ الملفات وإنشاء الاختصارات.";
-        pageProgress.Controls.Add(note);
-
-        // --- Page 3: finish ---
+    void BuildFinishPage()
+    {
         pageFinish = NewPage();
-        finishLabel = new Label();
-        finishLabel.AutoSize = false;
-        finishLabel.Location = new Point(24, 30);
-        finishLabel.Size = new Size(552, 80);
-        finishLabel.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
-        finishLabel.Text = "تم تثبيت EarthHost بنجاح.";
-        pageFinish.Controls.Add(finishLabel);
+        pageFinish.Controls.Add(MakeLabel(
+            "EarthHost has been installed on your computer.\r\n\r\nClick Finish to exit Setup.",
+            16, 10, 468, 60));
 
-        Label finishNote = new Label();
-        finishNote.AutoSize = false;
-        finishNote.Location = new Point(24, 118);
-        finishNote.Size = new Size(552, 60);
-        finishNote.ForeColor = Color.FromArgb(90, 110, 128);
-        finishNote.Text = "يمكنك تشغيل EarthHost من اختصار سطح المكتب أو قائمة ابدأ. لإزالته لاحقاً استخدم \"إلغاء التثبيت\" من قائمة ابدأ أو من إعدادات التطبيقات.";
-        pageFinish.Controls.Add(finishNote);
-
-        ShowPage(0);
-    }
-
-    CheckBox NewCheckBox(string text, int y, bool isChecked)
-    {
-        CheckBox cb = new CheckBox();
-        cb.AutoSize = true;
-        cb.Location = new Point(24, y);
-        cb.Text = text;
-        cb.Checked = isChecked;
-        return cb;
-    }
-
-    Panel NewPage()
-    {
-        Panel p = new Panel();
-        p.Dock = DockStyle.Fill;
-        p.Visible = false;
-        Controls.Add(p);
-        return p;
+        launchBox = new CheckBox();
+        launchBox.AutoSize = true;
+        launchBox.Location = new Point(16, 90);
+        launchBox.Text = "Launch EarthHost";
+        launchBox.Checked = !noLaunch;
+        pageFinish.Controls.Add(launchBox);
     }
 
     void ShowPage(int index)
     {
         page = index;
         pageLicense.Visible = index == 0;
-        pageFolder.Visible = index == 1;
-        pageProgress.Visible = index == 2;
-        pageFinish.Visible = index == 3;
-        subtitleLabel.Text = titles[index];
+        pageDest.Visible = index == 1;
+        pageTasks.Visible = index == 2;
+        pageReady.Visible = index == 3;
+        pageInstall.Visible = index == 4;
+        pageFinish.Visible = index == 5;
+        headlineLabel.Text = headlines[index];
+        subtitleLabel.Text = subtitles[index];
 
-        backBtn.Visible = index == 1;
-        cancelBtn.Visible = index < 2;
-        nextBtn.Visible = index != 2;
+        backBtn.Visible = index == 1 || index == 2 || index == 3;
+        backBtn.Enabled = index != 4;
+        cancelBtn.Visible = index != 4 && index != 5;
+        nextBtn.Visible = index != 4;
         if (index == 0)
         {
-            nextBtn.Text = "التالي";
-            nextBtn.Enabled = acceptBox.Checked;
+            nextBtn.Text = "Next >";
+            nextBtn.Enabled = acceptRadio.Checked;
         }
-        else if (index == 1)
+        else if (index == 1 || index == 2)
         {
-            nextBtn.Text = "تثبيت";
+            nextBtn.Text = "Next >";
             nextBtn.Enabled = true;
         }
         else if (index == 3)
         {
-            nextBtn.Text = "إنهاء";
+            nextBtn.Text = "Install";
+            nextBtn.Enabled = true;
+            RefreshSummary();
+        }
+        else if (index == 5)
+        {
+            nextBtn.Text = "Finish";
             nextBtn.Enabled = true;
         }
+        LayoutButtons();
+    }
+
+    void RefreshSummary()
+    {
+        StringBuilder sb = new StringBuilder();
+        sb.AppendLine("Destination location:");
+        sb.AppendLine("   " + dirBox.Text);
+        sb.AppendLine();
+        sb.AppendLine("Additional tasks:");
+        if (desktopBox.Checked) sb.AppendLine("   Create a desktop shortcut");
+        if (startMenuBox.Checked) sb.AppendLine("   Create a Start Menu folder");
+        if (startupBox.Checked) sb.AppendLine("   Start EarthHost when Windows starts");
+        summaryBox.Text = sb.ToString();
     }
 
     void OnNext()
@@ -657,7 +775,7 @@ class SetupForm : Form
         if (installing) return;
         if (page == 0)
         {
-            if (!acceptBox.Checked) return;
+            if (!acceptRadio.Checked) return;
             ShowPage(1);
         }
         else if (page == 1)
@@ -665,7 +783,7 @@ class SetupForm : Form
             string dir = dirBox.Text.Trim();
             if (dir.Length == 0)
             {
-                MessageBox.Show(this, "اختر مجلد التثبيت أولاً.", "EarthHost", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "Select the installation folder first.", "EarthHost Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             try
@@ -675,18 +793,24 @@ class SetupForm : Form
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "مسار غير صالح: " + ex.Message, "EarthHost", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "Invalid path: " + ex.Message, "EarthHost Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             dirBox.Text = dir;
-            StartInstall(dir);
+            ShowPage(2);
+        }
+        else if (page == 2)
+        {
+            ShowPage(3);
         }
         else if (page == 3)
         {
+            StartInstall(dirBox.Text);
+        }
+        else if (page == 5)
+        {
             if (launchBox.Checked && !noLaunch)
-            {
                 InstallerProgramLaunch(dirBox.Text);
-            }
             Close();
         }
     }
@@ -694,27 +818,15 @@ class SetupForm : Form
     void OnBack()
     {
         if (installing) return;
-        if (page == 1) ShowPage(0);
-    }
-
-    void OnCancel()
-    {
-        if (installing)
-        {
-            cancelled = true;
-            return;
-        }
-        Close();
+        if (page > 0 && page < 4) ShowPage(page - 1);
     }
 
     void StartInstall(string dir)
     {
         installing = true;
-        cancelled = false;
         bar.Value = 0;
-        ShowPage(2);
-        backBtn.Visible = false;
-        cancelBtn.Visible = false;
+        lastPercent = -1;
+        ShowPage(4);
 
         bool desktop = desktopBox.Checked;
         bool startMenu = startMenuBox.Checked;
@@ -746,10 +858,9 @@ class SetupForm : Form
                     BeginInvoke((Action)delegate
                     {
                         installing = false;
-                        statusLabel.Text = "تم التثبيت.";
+                        statusLabel.Text = "Done.";
                         bar.Value = 100;
-                        finishLabel.Text = "تم تثبيت EarthHost بنجاح في:\r\n" + dir;
-                        ShowPage(3);
+                        ShowPage(5);
                     });
                 }
                 catch { }
@@ -761,8 +872,8 @@ class SetupForm : Form
                     BeginInvoke((Action)delegate
                     {
                         installing = false;
-                        MessageBox.Show(this, "فشل التثبيت: " + ex.Message, "EarthHost", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                        ShowPage(1);
+                        MessageBox.Show(this, "Installation failed: " + ex.Message, "EarthHost Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        ShowPage(3);
                     });
                 }
                 catch { }
