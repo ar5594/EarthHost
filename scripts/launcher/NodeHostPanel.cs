@@ -23,6 +23,8 @@ static class Program
 {
     const string Title = "EarthHost";
     const int DefaultPort = 3789;
+    // Version of the app bundle embedded in the standalone exe (see TryBootstrapPortable).
+    const string BundleVersion = "1.0.0";
 
     static string appDir;
     static string healthUrl;
@@ -88,6 +90,13 @@ b.addEventListener('click',function(){b.disabled=true;b.textContent='جارٍ ا
     static int Main(string[] args)
     {
         appDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+
+        // Standalone build: when the app files are not next to the exe (for example the
+        // exe was downloaded alone), extract the bundled app to LocalAppData and run it.
+        if (!File.Exists(Path.Combine(appDir, "server.js")) && TryBootstrapPortable(args))
+        {
+            return 0;
+        }
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -221,6 +230,76 @@ b.addEventListener('click',function(){b.disabled=true;b.textContent='جارٍ ا
     static EventWaitHandle showEvent;
     static Control uiMarshal;
     const string ShowEventName = "Local\\NodeHostPanelShow";
+
+    // Extracts the embedded app bundle (EarthHost.app.zip) to
+    // %LOCALAPPDATA%\EarthHost\app-<version> and starts the inner NodeHostPanel.exe.
+    // Returns true when the app was extracted and the inner process was started.
+    static bool TryBootstrapPortable(string[] args)
+    {
+        try
+        {
+            System.Reflection.Assembly asm = System.Reflection.Assembly.GetExecutingAssembly();
+            string resName = null;
+            foreach (string n in asm.GetManifestResourceNames())
+            {
+                if (n.EndsWith("EarthHost.app.zip", StringComparison.OrdinalIgnoreCase)) { resName = n; break; }
+            }
+            if (resName == null) return false;
+
+            string target = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "EarthHost", "app-" + BundleVersion);
+            string marker = Path.Combine(target, ".bundle-version");
+            bool ready = File.Exists(Path.Combine(target, "server.js"))
+                && File.Exists(Path.Combine(target, "NodeHostPanel.exe"))
+                && File.Exists(marker)
+                && File.ReadAllText(marker).Trim() == BundleVersion;
+
+            if (!ready)
+            {
+                if (Directory.Exists(target))
+                {
+                    try { Directory.Delete(target, true); } catch { }
+                }
+                Directory.CreateDirectory(target);
+                string tmpZip = Path.Combine(Path.GetTempPath(), "earthhost-app-" + Guid.NewGuid().ToString("N") + ".zip");
+                try
+                {
+                    using (Stream s = asm.GetManifestResourceStream(resName))
+                    using (FileStream fs = File.Create(tmpZip))
+                    {
+                        s.CopyTo(fs);
+                    }
+                    System.IO.Compression.ZipFile.ExtractToDirectory(tmpZip, target);
+                }
+                finally
+                {
+                    try { File.Delete(tmpZip); } catch { }
+                }
+                File.WriteAllText(marker, BundleVersion);
+            }
+
+            string innerExe = Path.Combine(target, "NodeHostPanel.exe");
+            if (!File.Exists(innerExe)) return false;
+
+            StringBuilder argLine = new StringBuilder();
+            foreach (string a in args)
+            {
+                if (argLine.Length > 0) argLine.Append(' ');
+                argLine.Append('"').Append(a.Replace("\"", "\\\"")).Append('"');
+            }
+
+            ProcessStartInfo psi = new ProcessStartInfo(innerExe, argLine.ToString());
+            psi.WorkingDirectory = target;
+            psi.UseShellExecute = false;
+            Process.Start(psi);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     static bool AcquireSingleInstance()
     {
