@@ -224,12 +224,11 @@ The script compiles `scripts/launcher/NodeHostPanel.cs` with the `csc.exe` that 
 with Windows and copies the WebView2 DLLs from `lib/webview2/` next to the executable.
 No internet access is needed for the build.
 
-**Download the release exe (no install):** the `NodeHostPanel.exe` asset on the
-[Releases](https://github.com/ar5594/EarthHost/releases) page is standalone. If it runs
-without `server.js` next to it, it extracts the bundled app to
-`%LOCALAPPDATA%\EarthHost\app-1.0.0` and starts it from there. You still need Node.js 20+
-and the WebView2 Runtime. The `EarthHost-win64-portable.zip` asset is the same app as a
-plain zip (no auto-extract).
+The `EarthHost-win64-portable.zip` asset on the
+[Releases](https://github.com/ar5594/EarthHost/releases) page is the full app as a plain
+zip (exe, WebView2 DLLs, `server.js`, `lib/`, `public/`, examples, scripts and production
+`node_modules`). Unzip it and run `NodeHostPanel.exe` inside the folder. You still need
+Node.js 20+ and the WebView2 Runtime.
 
 ### Windows installer (EarthHostSetup.exe)
 
