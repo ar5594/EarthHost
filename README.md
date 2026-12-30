@@ -231,6 +231,28 @@ without `server.js` next to it, it extracts the bundled app to
 and the WebView2 Runtime. The `EarthHost-win64-portable.zip` asset is the same app as a
 plain zip (no auto-extract).
 
+### Windows installer (EarthHostSetup.exe)
+
+`EarthHostSetup.exe` on the [Releases](https://github.com/ar5594/EarthHost/releases) page
+installs EarthHost like a normal Windows app:
+
+- License agreement page (accept to continue).
+- Choose the install folder (default `%LOCALAPPDATA%\Programs\EarthHost`; no admin rights).
+- Progress bar while the files are extracted.
+- Shortcuts on the Desktop and Start Menu (`EarthHost` and `Uninstall EarthHost`), and an
+  optional startup shortcut ("Start EarthHost with Windows").
+- Register in **Apps & features** (HKCU uninstall entry) with an uninstaller.
+- Option to launch EarthHost when setup finishes.
+
+Build it locally with:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1
+```
+
+Silent install: `EarthHostSetup.exe /S /D=C:\path\to\folder`. Silent uninstall:
+`uninstall.exe /uninstall /S`.
+
 | Command | Effect |
 | --- | --- |
 | `NodeHostPanel.exe` | Starts the manager, opens the panel window and keeps the tray icon |

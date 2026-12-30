@@ -10,6 +10,7 @@ config.local.json
 
 # Build output
 NodeHostPanel.exe
+EarthHostSetup.exe
 /*.dll
 !lib/webview2/*.dll
 
