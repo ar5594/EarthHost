@@ -154,6 +154,9 @@ static class InstallerProgram
         targetDir = Path.GetFullPath(targetDir).TrimEnd('\\');
         Directory.CreateDirectory(targetDir);
 
+        // Close a running EarthHost from this folder so the files are not locked.
+        StopRunningInstances(targetDir);
+
         Assembly asm = Assembly.GetExecutingAssembly();
         string resName = null;
         foreach (string n in asm.GetManifestResourceNames())
@@ -182,6 +185,10 @@ static class InstallerProgram
                     continue; // skip unsafe paths
                 string outDir = Path.GetDirectoryName(outPath);
                 if (!string.IsNullOrEmpty(outDir)) Directory.CreateDirectory(outDir);
+                if (File.Exists(outPath))
+                {
+                    try { File.SetAttributes(outPath, FileAttributes.Normal); } catch { }
+                }
                 using (Stream input = e.Open())
                 using (FileStream output = File.Create(outPath))
                 {
@@ -259,6 +266,34 @@ static class InstallerProgram
         catch { }
 
         progress(T("Installation complete.", "تم التثبيت."), 100);
+    }
+
+    // Stops NodeHostPanel.exe processes that are running from the target folder.
+    static void StopRunningInstances(string targetDir)
+    {
+        try
+        {
+            string prefix = targetDir.TrimEnd('\\') + "\\";
+            foreach (Process p in Process.GetProcessesByName("NodeHostPanel"))
+            {
+                try
+                {
+                    string path = null;
+                    try { path = p.MainModule.FileName; } catch { }
+                    if (path == null || !path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    try { p.CloseMainWindow(); } catch { }
+                    if (!p.WaitForExit(3000))
+                    {
+                        try { p.Kill(); } catch { }
+                        p.WaitForExit(2000);
+                    }
+                }
+                catch { }
+            }
+            // Give Windows a moment to release the DLL handles.
+            System.Threading.Thread.Sleep(400);
+        }
+        catch { }
     }
 
     // ---------------------------------------------------------------------
